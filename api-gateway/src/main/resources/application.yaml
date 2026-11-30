@@ -1,0 +1,47 @@
+server:
+  port: ${API_GATEWAY_PORT:8080}
+
+spring:
+  application:
+    name: api-gateway
+
+  cloud:
+    discovery:
+      # Chưa dùng service discovery (Eureka/Consul) — tắt health indicator luôn báo "UNKNOWN"
+      client:
+        health-indicator:
+          enabled: false
+        composite-indicator:
+          enabled: false
+    gateway:
+      routes:
+        # Đích route là base host:port (KHÔNG kèm path) — biến *_SERVICE_URI riêng,
+        # tách khỏi *_SERVICE_URL (có path) mà các service dùng để gọi nội bộ.
+        - id: auth-service
+          uri: ${AUTH_SERVICE_URI:http://host.docker.internal:8083}
+          predicates:
+            - Path=/api/v1/auth/**
+
+        # Các route catalog/booking/payment/notification sẽ thêm dần theo từng ngày
+
+  movie:
+    jwt:
+      secret: ${JWT_SECRET}
+      expirationMs: ${JWT_EXPIRATION_MS:86400000}
+      refresh-expiration: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+
+app:
+  gateway-secret: ${GATEWAY_SECRET}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173}
