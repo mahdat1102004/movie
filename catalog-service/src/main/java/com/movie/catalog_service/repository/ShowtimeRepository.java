@@ -10,8 +10,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 public interface ShowtimeRepository extends JpaRepository<Showtime, String> {
-
-    /** Suất chiếu của 1 phim trong khoảng thời gian, kèm phòng + rạp (tránh N+1) */
     @Query("""
             SELECT s FROM Showtime s
             JOIN FETCH s.room r JOIN FETCH r.cinema c JOIN FETCH s.movie m
@@ -36,7 +34,6 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, String> {
                                        @Param("from") LocalDateTime from,
                                        @Param("to") LocalDateTime to);
 
-    /** Các suất (chưa hủy) trong cùng phòng có khoảng thời gian giao với [start, end) */
     @Query("""
             SELECT COUNT(s) > 0 FROM Showtime s
             WHERE s.room.id = :roomId AND s.status = com.movie.catalog_service.entity.ShowtimeStatus.SCHEDULED

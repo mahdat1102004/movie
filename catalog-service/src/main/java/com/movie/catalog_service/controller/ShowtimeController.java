@@ -17,10 +17,8 @@ import java.util.List;
 @RequestMapping("/api/v1/catalog/showtimes")
 @RequiredArgsConstructor
 public class ShowtimeController {
-
     private final ShowtimeService showtimeService;
 
-    /** VD: /showtimes/movie/{id}?date=2026-12-05&city=Hà Nội (không có date = hôm nay) */
     @GetMapping("/movie/{movieId}")
     public List<ShowtimeResponse> byMovie(@PathVariable String movieId,
                                           @RequestParam(required = false)

@@ -22,11 +22,7 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(async () => {
     const current = loadAuth();
-    try {
-      if (current?.refreshToken) await authApi.logout(current.refreshToken);
-    } catch {
-      // Bỏ qua lỗi mạng khi đăng xuất, vẫn xóa token ở máy
-    }
+    if (current?.refreshToken) await authApi.logout(current.refreshToken).catch(() => null);
     saveAuth(null);
     setAuth(null);
   }, []);

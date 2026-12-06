@@ -58,7 +58,7 @@ export default function MovieDetailPage() {
 
 function ShowtimePicker({ movieId }) {
   const navigate = useNavigate();
-  const [dates, setDates] = useState(null);       // ngày có suất chiếu (yyyy-MM-dd)
+  const [dates, setDates] = useState(null);
   const [date, setDate] = useState(null);
   const [city, setCity] = useState('');
   const [cities, setCities] = useState([]);
@@ -84,7 +84,6 @@ function ShowtimePicker({ movieId }) {
     return () => { cancelled = true; };
   }, [movieId, date, city]);
 
-  // 7 ngày tới (+ các ngày xa hơn nếu có suất), ngày không có suất thì làm mờ
   const days = useMemo(() => {
     const list = [];
     const today = new Date();
@@ -95,7 +94,6 @@ function ShowtimePicker({ movieId }) {
     return list;
   }, [dates]);
 
-  // Gom suất chiếu theo rạp
   const byCinema = useMemo(() => {
     const map = new Map();
     (showtimes || []).forEach((s) => {

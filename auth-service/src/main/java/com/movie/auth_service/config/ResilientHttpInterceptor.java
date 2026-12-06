@@ -14,13 +14,7 @@ import org.springframework.lang.NonNull;
 
 import java.io.IOException;
 
-/**
- * Bọc lời gọi REST nội bộ (path bắt đầu bằng /api/v1/) qua RestTemplate bằng Resilience4j:
- * - Circuit breaker "internal": khi service đích lỗi liên tục thì mở mạch, fail nhanh.
- * - Retry "internal": chỉ thử lại với GET (idempotent). Timeout đã cấu hình ở RestTemplate.
- */
 public class ResilientHttpInterceptor implements ClientHttpRequestInterceptor {
-
     private final CircuitBreaker circuitBreaker;
     private final Retry retry;
 

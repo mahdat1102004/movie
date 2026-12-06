@@ -19,7 +19,6 @@ export default function HomePage() {
   const [search, setSearch] = useState(keyword);
   const [featured, setFeatured] = useState(null);
 
-  // Phim nổi bật ở banner: phim đang chiếu mới nhất
   useEffect(() => {
     catalogApi.movies({ status: 'NOW_SHOWING', size: 1 })
       .then((r) => setFeatured(r.content[0] || null))
@@ -72,7 +71,6 @@ export default function HomePage() {
           Kết quả cho “{keyword}” · <button className="link" onClick={() => { setSearch(''); update({ q: '' }); }}>Xóa tìm kiếm</button>
         </p>
       )}
-      {/* key đổi khi đổi tab/từ khóa -> danh sách tải lại từ trang 0 */}
       <MovieList key={`${status}|${keyword}`} status={status} keyword={keyword} />
     </>
   );
@@ -88,7 +86,6 @@ function MovieList({ status, keyword }) {
     catalogApi.movies({ status, keyword: keyword || undefined, page, size: PAGE_SIZE })
       .then((r) => {
         if (cancelled) return;
-        // Trang > 0 thì nối thêm vào danh sách ("Xem thêm")
         setData((prev) => (page > 0 && prev ? { ...r, content: [...prev.content, ...r.content] } : r));
       })
       .catch((err) => !cancelled && setError(errorMessage(err)));

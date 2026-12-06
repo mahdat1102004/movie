@@ -19,18 +19,11 @@ import java.time.*;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Dữ liệu mẫu để demo: chạy khi khởi động.
- * - DB trống: tạo phim, rạp, phòng (kèm ghế).
- * - Không còn suất chiếu nào trong tương lai: tạo lịch chiếu 7 ngày tới.
- * Tắt bằng biến môi trường SEED_DATA=false.
- */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "app.seed-data", havingValue = "true", matchIfMissing = true)
 public class DataSeeder implements ApplicationRunner {
-
     private static final LocalTime[] SLOTS = {
             LocalTime.of(9, 0), LocalTime.of(12, 0), LocalTime.of(15, 0), LocalTime.of(18, 0), LocalTime.of(21, 0)
     };
@@ -116,7 +109,6 @@ public class DataSeeder implements ApplicationRunner {
         roomRepository.save(room);
     }
 
-    /** Mỗi phòng 5 suất/ngày, cách nhau 3 tiếng (phim dài nhất 148' + 15' dọn phòng nên không trùng) */
     private void seedShowtimes(int days) {
         List<Movie> nowShowing = movieRepository.findAll().stream()
                 .filter(m -> m.getStatus() == MovieStatus.NOW_SHOWING).toList();

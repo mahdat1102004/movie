@@ -1,13 +1,6 @@
 name: movie-ticket
 
-# Hệ thống đặt vé xem phim — dựng dần theo từng ngày.
-# Ngày 1: MySQL + auth-service + api-gateway.
-# Ngày 2: + catalog-service (phim, rạp, phòng, ghế, suất chiếu).
-# Chạy:  docker compose up -d --build
-# Chỉ cổng 8080 (api-gateway) lộ ra máy. Secret đọc từ file .env (xem .env.example).
-
 services:
-  # ---------------------------------------------------------------- hạ tầng
   mysql:
     image: mysql:8.0
     container_name: mysql-db
@@ -15,7 +8,7 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-1234}
     ports:
-      - "3307:3306"   # để xem DB bằng MySQL Workbench / DBeaver
+      - "3307:3306"
     volumes:
       - mysql-data:/var/lib/mysql
       - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -27,7 +20,20 @@ services:
       start_period: 30s
     networks: [movie-network]
 
-  # ---------------------------------------------------------------- service
+  redis:
+    image: redis:7-alpine
+    container_name: movie-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6381:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [movie-network]
+
   auth-service:
     build: ./auth-service
     container_name: auth-service
@@ -42,7 +48,6 @@ services:
       JPA_SHOW_SQL: "false"
       JWT_SECRET: ${JWT_SECRET}
       INTERNAL_SECRET: ${INTERNAL_SECRET}
-      # notification-service sẽ có ở Ngày 4; trước đó gửi mail lỗi sẽ được bỏ qua
       NOTIFICATION_SERVICE_URL: http://notification-service:8085
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8083/actuator/health"]
@@ -64,10 +69,35 @@ services:
       CATALOG_DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-1234}
       JPA_SHOW_SQL: "false"
       GATEWAY_SECRET: ${GATEWAY_SECRET}
-      # Tạo phim/rạp/suất chiếu mẫu khi DB trống (đặt false để tắt)
       SEED_DATA: ${SEED_DATA:-true}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8081/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  booking-service:
+    build: ./booking-service
+    container_name: booking-service
+    restart: unless-stopped
+    networks: [movie-network]
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      catalog-service: { condition: service_healthy }
+    environment:
+      BOOKING_DB_URL: jdbc:mysql://mysql:3306/booking_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Ho_Chi_Minh&characterEncoding=UTF-8
+      BOOKING_DB_USERNAME: root
+      BOOKING_DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-1234}
+      JPA_SHOW_SQL: "false"
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      GATEWAY_SECRET: ${GATEWAY_SECRET}
+      CATALOG_SERVICE_URL: http://catalog-service:8081/api/v1/catalog
+      SEAT_HOLD_MINUTES: ${SEAT_HOLD_MINUTES:-10}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8082/actuator/health"]
       interval: 15s
       timeout: 5s
       retries: 10
@@ -86,9 +116,11 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173}
       AUTH_SERVICE_URI: http://auth-service:8083
       CATALOG_SERVICE_URI: http://catalog-service:8081
+      BOOKING_SERVICE_URI: http://booking-service:8082
     depends_on:
       auth-service: { condition: service_healthy }
       catalog-service: { condition: service_healthy }
+      booking-service: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"]
       interval: 15s

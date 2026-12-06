@@ -15,24 +15,18 @@ import java.util.Map;
 
 @Component
 public class AuthEntryPointJwt implements AuthenticationEntryPoint {
-
     @Override
     public void commence(HttpServletRequest request, HttpServletResponse response, AuthenticationException authException)
             throws IOException, ServletException {
-
-        // Thiết lập kiểu trả về là JSON
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        // Trả về mã lỗi 401
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
 
-        // Gói thông báo lỗi vào 1 cái Map
         final Map<String, Object> body = new HashMap<>();
         body.put("status", HttpServletResponse.SC_UNAUTHORIZED);
         body.put("error", "Unauthorized");
         body.put("message", "Bạn chưa đăng nhập hoặc Token bảo mật không hợp lệ/đã hết hạn!");
         body.put("path", request.getServletPath());
 
-        // Dùng ObjectMapper của thư viện Jackson để biến Map thành chuỗi JSON và bắn về Postman
         final ObjectMapper mapper = new ObjectMapper();
         mapper.writeValue(response.getOutputStream(), body);
     }

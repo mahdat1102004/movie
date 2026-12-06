@@ -24,7 +24,6 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class RoomService {
-
     private final RoomRepository roomRepository;
     private final CinemaRepository cinemaRepository;
     private final SeatRepository seatRepository;
@@ -48,7 +47,6 @@ public class RoomService {
         return new SeatMapResponse(room.getId(), room.getName(), room.getRowCount(), room.getColumnCount(), seats);
     }
 
-    /** Tạo phòng và tự sinh ghế: hàng A, B, C...; mỗi hàng đánh số 1..columnCount */
     @Transactional
     public RoomResponse create(RoomRequest req) {
         Cinema cinema = cinemaRepository.findById(req.cinemaId())
@@ -72,7 +70,6 @@ public class RoomService {
         return RoomResponse.from(roomRepository.save(room));
     }
 
-    /** Chỉ cho đổi tên; đổi kích thước sẽ làm lệch ghế của vé đã bán nên không hỗ trợ */
     @Transactional
     public RoomResponse rename(String id, String name) {
         Room room = find(id);
@@ -84,7 +81,7 @@ public class RoomService {
     public void delete(String id) {
         Room room = find(id);
         if (showtimeRepository.existsByRoomId(id)) {
-            room.setActive(false);   // đã có suất chiếu: chỉ ngừng hoạt động
+            room.setActive(false);
         } else {
             roomRepository.delete(room);
         }
@@ -94,7 +91,6 @@ public class RoomService {
         return roomRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("phòng", id));
     }
 
-    /** VIP là vipRows hàng cuối (xa màn hình nhất) */
     public static List<Seat> generateSeats(Room room, int vipRows) {
         List<Seat> seats = new ArrayList<>(room.getRowCount() * room.getColumnCount());
         for (int r = 1; r <= room.getRowCount(); r++) {

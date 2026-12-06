@@ -18,7 +18,6 @@ import reactor.core.publisher.Mono;
 
 @Component
 public class AuthenticationFilter extends AbstractGatewayFilterFactory<AuthenticationFilter.Config> {
-
     private static final Logger log = LoggerFactory.getLogger(AuthenticationFilter.class);
 
     @Autowired
@@ -72,7 +71,6 @@ public class AuthenticationFilter extends AbstractGatewayFilterFactory<Authentic
 
             ServerHttpRequest mutatedRequest = request.mutate()
                     .headers(headers -> {
-                        // Xóa header client tự gửi để tránh giả mạo quyền
                         headers.remove("X-User-Id");
                         headers.remove("X-User-Role");
                         headers.remove("X-Gateway-Secret");

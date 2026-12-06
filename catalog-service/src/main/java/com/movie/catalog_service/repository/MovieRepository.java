@@ -9,8 +9,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface MovieRepository extends JpaRepository<Movie, String> {
-
-    /** Lọc theo trạng thái (null = tất cả) và từ khóa trong tên phim (null = bỏ qua) */
     @Query("""
             SELECT m FROM Movie m
             WHERE (:status IS NULL OR m.status = :status)

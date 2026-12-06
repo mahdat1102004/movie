@@ -17,7 +17,6 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 public class Showtime {
-
     @Id
     @Column(length = 36)
     private String id;
@@ -33,11 +32,9 @@ public class Showtime {
     @Column(name = "start_time", nullable = false)
     private LocalDateTime startTime;
 
-    /** = startTime + thời lượng phim + thời gian dọn phòng */
     @Column(name = "end_time", nullable = false)
     private LocalDateTime endTime;
 
-    /** Giá vé ghế thường (VND); ghế VIP cộng thêm phụ thu */
     @Column(name = "base_price", nullable = false)
     private Long basePrice;
 

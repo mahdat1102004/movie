@@ -10,8 +10,6 @@ import java.time.ZoneId;
 
 @Configuration
 public class AppConfig {
-
-    /** Đồng hồ giờ Việt Nam; tách thành bean để test có thể cố định thời gian */
     @Bean
     public Clock clock() {
         return Clock.system(ZoneId.of("Asia/Ho_Chi_Minh"));

@@ -1,6 +1,5 @@
 const WEEKDAYS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
-// Date -> 'yyyy-MM-dd' theo giờ máy (không dùng toISOString vì bị lệch sang UTC)
 export function toIsoDate(d) {
   const pad = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -28,7 +27,6 @@ export function fullDate(isoDate) {
   return d.toLocaleDateString('vi-VN');
 }
 
-// '2026-12-04T18:00:00' -> '18:00'
 export function timeOf(dateTime) {
   return dateTime?.slice(11, 16);
 }

@@ -24,7 +24,6 @@ public class CustomUserDetails implements UserDetails {
         this.authorities = authorities;
     }
 
-    // Hàm Factory để build CustomUserDetails từ Entity User của bạn
     public static CustomUserDetails build(User user) {
         GrantedAuthority authority = new SimpleGrantedAuthority("ROLE_" + user.getRole());
 
@@ -49,7 +48,6 @@ public class CustomUserDetails implements UserDetails {
     @Override
     public String getUsername() { return userName; }
 
-    // Các cấu hình mặc định (tạm thời cho phép tất cả là true)
     @Override public boolean isAccountNonExpired() { return true; }
     @Override public boolean isAccountNonLocked() { return true; }
     @Override public boolean isCredentialsNonExpired() { return true; }

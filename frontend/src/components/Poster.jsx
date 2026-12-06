@@ -1,6 +1,5 @@
 import { useState } from 'react';
 
-// Màu nền ổn định theo tên phim, dùng khi phim chưa có poster
 function hueOf(text = '') {
   let h = 0;
   for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) % 360;

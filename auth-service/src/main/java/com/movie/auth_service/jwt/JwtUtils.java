@@ -36,8 +36,6 @@ public class JwtUtils {
     }
 
     public String generateRefreshJwt(String userName, String userId, String role) {
-        // claim "jti" đảm bảo token luôn khác nhau dù 2 lần login trùng giây
-        // (JWT ký deterministic: cùng input -> cùng chữ ký, mà token lại lưu DB với unique constraint)
         return Jwts.builder()
                 .setSubject(userName)
                 .claim("userId", userId)
@@ -51,7 +49,7 @@ public class JwtUtils {
 
     public String getUserNameFromJwt(String token) {
         return Jwts.parserBuilder().setSigningKey(key()).build()
-                .parseClaimsJws(token).getBody().getSubject(); // SỬA Ở ĐÂY
+                .parseClaimsJws(token).getBody().getSubject();
     }
 
     public String getUserIdFromJwt(String token) {
@@ -71,7 +69,7 @@ public class JwtUtils {
 
     public boolean validateJwt(String authToken) {
         try {
-            Jwts.parserBuilder().setSigningKey(key()).build().parseClaimsJws(authToken); // SỬA Ở ĐÂY
+            Jwts.parserBuilder().setSigningKey(key()).build().parseClaimsJws(authToken);
             return true;
         } catch (MalformedJwtException e) {
             logger.error("Invalid JWT token: {}", e.getMessage());

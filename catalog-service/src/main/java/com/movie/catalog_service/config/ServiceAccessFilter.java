@@ -13,15 +13,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
-/**
- * Chặn gọi thẳng vào service (bỏ qua gateway) với các API ghi dữ liệu.
- * - GET: công khai (xem phim, rạp, suất chiếu, sơ đồ ghế).
- * - POST/PUT/PATCH/DELETE: bắt buộc có X-Gateway-Secret (gateway đã kiểm JWT + quyền ADMIN)
- *   và X-User-Role = ADMIN.
- */
 @Component
 public class ServiceAccessFilter extends OncePerRequestFilter {
-
     @Value("${app.gateway-secret}")
     private String gatewaySecret;
 
@@ -46,7 +39,6 @@ public class ServiceAccessFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
-    /** So sánh thời gian hằng số để tránh dò secret qua thời gian phản hồi */
     private static boolean secretMatches(String expected, String provided) {
         if (expected == null || provided == null) return false;
         return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), provided.getBytes(StandardCharsets.UTF_8));

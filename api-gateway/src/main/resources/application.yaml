@@ -7,7 +7,6 @@ spring:
 
   cloud:
     discovery:
-      # Chưa dùng service discovery (Eureka/Consul) — tắt health indicator luôn báo "UNKNOWN"
       client:
         health-indicator:
           enabled: false
@@ -15,14 +14,11 @@ spring:
           enabled: false
     gateway:
       routes:
-        # Đích route là base host:port (KHÔNG kèm path) — biến *_SERVICE_URI riêng,
-        # tách khỏi *_SERVICE_URL (có path) mà các service dùng để gọi nội bộ.
         - id: auth-service
           uri: ${AUTH_SERVICE_URI:http://host.docker.internal:8083}
           predicates:
             - Path=/api/v1/auth/**
 
-        # Ngày 2: catalog-service — xem (GET) công khai, ghi (POST/PUT/PATCH/DELETE) cần JWT ADMIN
         - id: catalog-service-public-get
           uri: ${CATALOG_SERVICE_URI:http://host.docker.internal:8081}
           predicates:
@@ -37,7 +33,18 @@ spring:
           filters:
             - AuthenticationFilter
 
-        # Các route booking/payment/notification sẽ thêm dần theo từng ngày
+        - id: booking-service-public-seats
+          uri: ${BOOKING_SERVICE_URI:http://host.docker.internal:8082}
+          predicates:
+            - Path=/api/v1/booking/showtimes/**
+            - Method=GET
+
+        - id: booking-service-protected
+          uri: ${BOOKING_SERVICE_URI:http://host.docker.internal:8082}
+          predicates:
+            - Path=/api/v1/booking/**
+          filters:
+            - AuthenticationFilter
 
   movie:
     jwt:
