@@ -27,8 +27,9 @@ public class BookingController {
 
     @PostMapping("/hold")
     public ResponseEntity<BookingResponse> hold(@RequestHeader("X-User-Id") String userId,
+                                                @RequestHeader(value = "X-User-Name", required = false) String userName,
                                                 @Valid @RequestBody HoldSeatsRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(bookingService.hold(userId, request));
+        return ResponseEntity.status(HttpStatus.CREATED).body(bookingService.hold(userId, userName, request));
     }
 
     @GetMapping("/my-bookings")

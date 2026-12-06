@@ -1,20 +1,34 @@
 import { Link } from 'react-router-dom';
 import Poster from './Poster';
 import { duration, fullDate } from '../utils/format';
+import { CalendarDays, CirclePlay, Clock, Globe, Info, Tag, Ticket } from 'lucide-react';
 
 export default function MovieCard({ movie }) {
   const comingSoon = movie.status === 'COMING_SOON';
+  const detail = `/movies/${movie.id}`;
   return (
-    <Link to={`/movies/${movie.id}`} className="movie-card">
-      <Poster movie={movie} />
-      <div className="movie-card-body">
-        <h3>{movie.title}</h3>
-        <p className="muted small">{movie.genre}</p>
-        <p className="muted small">
-          {comingSoon ? `Khởi chiếu ${fullDate(movie.releaseDate)}` : duration(movie.duration)}
-        </p>
+    <div className="movie-card">
+      <Link to={detail} className="movie-card-poster">
+        <Poster movie={movie} />
+        <div className="movie-card-overlay">
+          <h4>{movie.title}</h4>
+          {movie.genre && <p><Tag size={15} /> {movie.genre}</p>}
+          {movie.duration > 0 && <p><Clock size={15} /> {duration(movie.duration)}</p>}
+          {movie.country && <p><Globe size={15} /> {movie.country}</p>}
+          {comingSoon && <p><CalendarDays size={15} /> Khởi chiếu {fullDate(movie.releaseDate)}</p>}
+        </div>
+      </Link>
+      <Link to={detail} className="movie-card-title">{movie.title}</Link>
+      <div className="movie-card-actions">
+        {movie.trailerUrl ? (
+          <a href={movie.trailerUrl} target="_blank" rel="noreferrer" className="trailer-link"><CirclePlay size={16} /> Xem trailer</a>
+        ) : (
+          <Link to={detail} className="trailer-link"><Info size={16} /> Chi tiết</Link>
+        )}
+        <Link to={comingSoon ? detail : `${detail}#lich-chieu`} className="btn btn-yellow btn-sm">
+          {comingSoon ? 'Tìm hiểu' : <><Ticket size={15} /> Đặt vé</>}
+        </Link>
       </div>
-      <span className="btn btn-sm movie-card-cta">{comingSoon ? 'Xem chi tiết' : 'Đặt vé'}</span>
-    </Link>
+    </div>
   );
 }

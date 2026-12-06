@@ -8,6 +8,9 @@ public record BookingProperties(
         @DefaultValue("10") int holdMinutes,
         @DefaultValue("15") int cutoffMinutes,
         @DefaultValue("8") int maxSeats,
-        @DefaultValue("20000") long vipSurcharge
+        @DefaultValue("20000") long vipSurcharge,
+        @DefaultValue("20000") long coupleSurcharge,
+        @DefaultValue("10000") long studentDiscount,
+        @DefaultValue("15000") long seniorDiscount
 ) {
 }

@@ -27,6 +27,9 @@ public class Booking {
     @Column(name = "user_id", nullable = false, length = 36)
     private String userId;
 
+    @Column(name = "user_name", length = 100)
+    private String userName;
+
     @Column(name = "showtime_id", nullable = false, length = 36)
     private String showtimeId;
 

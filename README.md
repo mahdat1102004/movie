@@ -40,6 +40,21 @@ cd frontend && npm install && npm run dev   # mở http://localhost:5173
 
 Kiểm tra: http://localhost:8080/actuator/health trả về `UP`.
 
+Dữ liệu mẫu nằm trong `docker/mysql/seed-*.sql` (phim, rạp, phòng, ghế, suất chiếu, tài khoản, đơn đặt vé). MySQL chỉ nạp các file này khi volume còn trống, nên nếu máy đã chạy trước đó thì xóa volume để nạp lại:
+
+```bash
+docker compose down -v && docker compose up -d --build
+```
+
+File `seed-z-demo-data.sql` sinh dữ liệu demo cho trang Phân tích kinh doanh: 6000 khách đăng ký từ tháng 9/2026, 5 phim đã ngừng chiếu, suất chiếu từ 07/09 đến 03/12/2026 và các đơn đã thanh toán. Lần nạp đầu mất vài phút.
+
+Tài khoản demo:
+
+| Vai trò | Tên đăng nhập | Mật khẩu |
+|---|---|---|
+| Quản trị | `admin` | `Admin@123` |
+| Khách | `khach0001` đến `khach6000` | `Khach@123` |
+
 ## API (qua gateway)
 
 ### Ngày 1: auth

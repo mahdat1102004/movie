@@ -58,15 +58,16 @@ public class RoomService {
             throw new BadRequestException("Rạp đã có phòng tên '" + req.name().trim() + "'");
         }
         int vipRows = req.vipRows() == null ? 0 : req.vipRows();
-        if (vipRows >= req.rowCount()) {
-            throw new BadRequestException("Số hàng VIP phải nhỏ hơn tổng số hàng");
+        int coupleRows = req.coupleRows() == null ? 0 : req.coupleRows();
+        if (vipRows + coupleRows >= req.rowCount()) {
+            throw new BadRequestException("Số hàng VIP và ghế đôi phải nhỏ hơn tổng số hàng");
         }
 
         Room room = Room.builder()
                 .cinema(cinema).name(req.name().trim())
                 .rowCount(req.rowCount()).columnCount(req.columnCount())
                 .build();
-        room.getSeats().addAll(generateSeats(room, vipRows));
+        room.getSeats().addAll(generateSeats(room, vipRows, coupleRows));
         return RoomResponse.from(roomRepository.save(room));
     }
 
@@ -91,11 +92,16 @@ public class RoomService {
         return roomRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("phòng", id));
     }
 
-    public static List<Seat> generateSeats(Room room, int vipRows) {
+    public static List<Seat> generateSeats(Room room, int vipRows, int coupleRows) {
         List<Seat> seats = new ArrayList<>(room.getRowCount() * room.getColumnCount());
+        int normalAndVipRows = room.getRowCount() - coupleRows;
         for (int r = 1; r <= room.getRowCount(); r++) {
-            String rowName = String.valueOf((char) ('A' + r - 1));
-            SeatType type = r > room.getRowCount() - vipRows ? SeatType.VIP : SeatType.NORMAL;
+            if (r > normalAndVipRows) {
+                seats.addAll(coupleRow(room, r));
+                continue;
+            }
+            String rowName = rowName(r);
+            SeatType type = r > normalAndVipRows - vipRows ? SeatType.VIP : SeatType.NORMAL;
             for (int c = 1; c <= room.getColumnCount(); c++) {
                 seats.add(Seat.builder()
                         .room(room).rowName(rowName).seatLabel(rowName + c)
@@ -104,5 +110,21 @@ public class RoomService {
             }
         }
         return seats;
+    }
+
+    public static List<Seat> coupleRow(Room room, int gridRow) {
+        String rowName = rowName(gridRow);
+        List<Seat> seats = new ArrayList<>();
+        for (int k = 1; k * 2 <= room.getColumnCount(); k++) {
+            seats.add(Seat.builder()
+                    .room(room).rowName(rowName).seatLabel(rowName + k)
+                    .seatType(SeatType.COUPLE).gridRow(gridRow).gridColumn(k * 2 - 1)
+                    .build());
+        }
+        return seats;
+    }
+
+    private static String rowName(int gridRow) {
+        return String.valueOf((char) ('A' + gridRow - 1));
     }
 }

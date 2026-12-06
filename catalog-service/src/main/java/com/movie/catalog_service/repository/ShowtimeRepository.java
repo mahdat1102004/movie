@@ -10,6 +10,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 public interface ShowtimeRepository extends JpaRepository<Showtime, String> {
+    List<Showtime> findByFormatIsNull();
+
     @Query("""
             SELECT s FROM Showtime s
             JOIN FETCH s.room r JOIN FETCH r.cinema c JOIN FETCH s.movie m
@@ -50,4 +52,23 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, String> {
     boolean existsByRoomId(String roomId);
 
     boolean existsByStartTimeAfter(LocalDateTime time);
+
+    @Query("""
+            SELECT s FROM Showtime s
+            JOIN FETCH s.room r JOIN FETCH r.cinema c JOIN FETCH s.movie m
+            WHERE s.startTime >= :from AND s.startTime < :to
+              AND (:movieId IS NULL OR m.id = :movieId)
+              AND (:cinemaId IS NULL OR c.id = :cinemaId)
+              AND (:status IS NULL OR s.status = :status)
+            ORDER BY s.startTime ASC, c.name ASC
+            """)
+    List<Showtime> adminSearch(@Param("from") LocalDateTime from,
+                               @Param("to") LocalDateTime to,
+                               @Param("movieId") String movieId,
+                               @Param("cinemaId") String cinemaId,
+                               @Param("status") ShowtimeStatus status);
+
+    long countByStatusAndStartTimeAfter(ShowtimeStatus status, LocalDateTime time);
+
+    long countByStatusAndStartTimeBetween(ShowtimeStatus status, LocalDateTime from, LocalDateTime to);
 }

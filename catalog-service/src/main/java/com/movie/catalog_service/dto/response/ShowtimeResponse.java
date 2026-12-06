@@ -11,7 +11,7 @@ public record ShowtimeResponse(
         String cinemaId, String cinemaName, String cinemaAddress, String city,
         String roomId, String roomName,
         LocalDateTime startTime, LocalDateTime endTime,
-        Long basePrice, ShowtimeStatus status
+        Long basePrice, String format, ShowtimeStatus status
 ) {
     public static ShowtimeResponse from(Showtime s) {
         var m = s.getMovie();
@@ -21,6 +21,7 @@ public record ShowtimeResponse(
                 m.getId(), m.getTitle(), m.getPosterUrl(), m.getDuration(), m.getAgeRating(),
                 c.getId(), c.getName(), c.getAddress(), c.getCity(),
                 r.getId(), r.getName(),
-                s.getStartTime(), s.getEndTime(), s.getBasePrice(), s.getStatus());
+                s.getStartTime(), s.getEndTime(), s.getBasePrice(),
+                s.getFormat() == null ? Showtime.DEFAULT_FORMAT : s.getFormat(), s.getStatus());
     }
 }

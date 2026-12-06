@@ -40,6 +40,11 @@ public class ServiceAccessFilter extends OncePerRequestFilter {
             reject(response, HttpServletResponse.SC_UNAUTHORIZED, "Bạn cần đăng nhập");
             return;
         }
+        if (request.getRequestURI().startsWith(PREFIX + "/admin")
+                && !"ADMIN".equalsIgnoreCase(request.getHeader("X-User-Role"))) {
+            reject(response, HttpServletResponse.SC_FORBIDDEN, "Bạn không có quyền quản trị");
+            return;
+        }
         chain.doFilter(request, response);
     }
 

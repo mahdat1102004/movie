@@ -36,6 +36,9 @@ app:
     cutoff-minutes: ${BOOKING_CUTOFF_MINUTES:15}
     max-seats: ${MAX_SEATS_PER_BOOKING:8}
     vip-surcharge: ${VIP_SURCHARGE:20000}
+    couple-surcharge: ${COUPLE_SURCHARGE:20000}
+    student-discount: ${STUDENT_DISCOUNT:10000}
+    senior-discount: ${SENIOR_DISCOUNT:15000}
     expiry-check-ms: ${BOOKING_EXPIRY_CHECK_MS:30000}
 
 management:

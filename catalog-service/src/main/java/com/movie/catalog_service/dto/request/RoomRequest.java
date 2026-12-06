@@ -7,6 +7,7 @@ public record RoomRequest(
         @NotBlank(message = "Tên phòng không được để trống") @Size(max = 50) String name,
         @NotNull @Min(value = 3, message = "Tối thiểu 3 hàng") @Max(value = 26, message = "Tối đa 26 hàng (A-Z)") Integer rowCount,
         @NotNull @Min(value = 4, message = "Tối thiểu 4 ghế mỗi hàng") @Max(value = 30, message = "Tối đa 30 ghế mỗi hàng") Integer columnCount,
-        @Min(0) Integer vipRows
+        @Min(0) Integer vipRows,
+        @Min(0) Integer coupleRows
 ) {
 }

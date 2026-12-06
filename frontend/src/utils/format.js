@@ -55,3 +55,9 @@ export const STATUS_LABEL = {
   COMING_SOON: 'Sắp chiếu',
   ENDED: 'Ngừng chiếu',
 };
+
+export const SEAT_TYPE_LABEL = {
+  NORMAL: 'Thường',
+  VIP: 'VIP',
+  COUPLE: 'Ghế đôi',
+};

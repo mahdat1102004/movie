@@ -11,7 +11,7 @@ services:
       - "3307:3306"
     volumes:
       - mysql-data:/var/lib/mysql
-      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./docker/mysql:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-1234}"]
       interval: 10s
@@ -70,6 +70,10 @@ services:
       JPA_SHOW_SQL: "false"
       GATEWAY_SECRET: ${GATEWAY_SECRET}
       SEED_DATA: ${SEED_DATA:-true}
+      UPLOAD_DIR: /app/uploads
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+    volumes:
+      - catalog-uploads:/app/uploads
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8081/actuator/health"]
       interval: 15s
@@ -134,3 +138,4 @@ networks:
 
 volumes:
   mysql-data:
+  catalog-uploads:

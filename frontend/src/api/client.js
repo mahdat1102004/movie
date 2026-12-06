@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { clearCache } from './cache';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
 
@@ -20,6 +21,7 @@ export function saveAuth(auth) {
 const api = axios.create({ baseURL: `${API_URL}/api/v1` });
 
 api.interceptors.request.use((config) => {
+  if (config.method && config.method.toLowerCase() !== 'get') clearCache();
   const auth = loadAuth();
   if (auth?.accessToken) config.headers.Authorization = `Bearer ${auth.accessToken}`;
   return config;

@@ -1,10 +1,6 @@
 import { useState } from 'react';
-
-function hueOf(text = '') {
-  let h = 0;
-  for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) % 360;
-  return h;
-}
+import { posterBackground } from '../utils/poster';
+import { Film } from 'lucide-react';
 
 export default function Poster({ movie, className = '' }) {
   const [broken, setBroken] = useState(false);
@@ -12,18 +8,16 @@ export default function Poster({ movie, className = '' }) {
 
   if (movie.posterUrl && !broken) {
     return (
-      <div className={`poster ${className}`}>
+      <div className={`poster poster-photo ${className}`}>
         <img src={movie.posterUrl} alt={movie.title} loading="lazy" onError={() => setBroken(true)} />
+        <span className="poster-title">{movie.title}</span>
         {age}
       </div>
     );
   }
-  const hue = hueOf(movie.title);
   return (
-    <div
-      className={`poster poster-fallback ${className}`}
-      style={{ background: `linear-gradient(160deg, hsl(${hue} 55% 32%), hsl(${(hue + 60) % 360} 60% 12%))` }}
-    >
+    <div className={`poster poster-fallback ${className}`} style={{ background: posterBackground(movie) }}>
+      <Film className="poster-icon" size={56} strokeWidth={1.25} />
       <span className="poster-title">{movie.title}</span>
       {age}
     </div>

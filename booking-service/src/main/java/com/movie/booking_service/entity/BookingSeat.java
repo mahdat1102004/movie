@@ -30,11 +30,19 @@ public class BookingSeat {
     @Column(name = "seat_type", nullable = false, length = 20)
     private String seatType;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ticket_type", length = 20)
+    private TicketType ticketType;
+
     @Column(nullable = false)
     private Long price;
 
     @PrePersist
     void prePersist() {
         if (id == null) id = UUID.randomUUID().toString();
+    }
+
+    public TicketType effectiveTicketType() {
+        return ticketType != null ? ticketType : TicketType.defaultFor(seatType);
     }
 }

@@ -17,9 +17,11 @@ public record BookingResponse(
         String cancelReason,
         List<Seat> seats
 ) {
-    public record Seat(String seatId, String seatLabel, String seatType, Long price) {
+    public record Seat(String seatId, String seatLabel, String seatType, String ticketType, String ticketLabel,
+                       Long price) {
         static Seat from(BookingSeat s) {
-            return new Seat(s.getSeatId(), s.getSeatLabel(), s.getSeatType(), s.getPrice());
+            var t = s.effectiveTicketType();
+            return new Seat(s.getSeatId(), s.getSeatLabel(), s.getSeatType(), t.name(), t.label(), s.getPrice());
         }
     }
 

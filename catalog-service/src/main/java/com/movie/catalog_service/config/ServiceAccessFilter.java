@@ -20,9 +20,9 @@ public class ServiceAccessFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getRequestURI().startsWith("/api/v1/catalog")
-                || HttpMethod.GET.matches(request.getMethod())
-                || HttpMethod.OPTIONS.matches(request.getMethod());
+        String uri = request.getRequestURI();
+        if (!uri.startsWith("/api/v1/catalog") || HttpMethod.OPTIONS.matches(request.getMethod())) return true;
+        return HttpMethod.GET.matches(request.getMethod()) && !uri.startsWith("/api/v1/catalog/admin");
     }
 
     @Override

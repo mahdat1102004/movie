@@ -96,6 +96,7 @@ public class ShowtimeService {
                 .movie(movie).room(room)
                 .startTime(req.startTime()).endTime(end)
                 .basePrice(req.basePrice())
+                .format(req.format())
                 .status(ShowtimeStatus.SCHEDULED)
                 .build();
         return ShowtimeResponse.from(showtimeRepository.save(s));

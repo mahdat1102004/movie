@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { bookingApi } from '../api/booking';
 import { errorMessage } from '../api/client';
 import Poster from '../components/Poster';
-import { fullDate, money, timeOf } from '../utils/format';
+import { SEAT_TYPE_LABEL, fullDate, money, timeOf } from '../utils/format';
 
 const STATUS_TEXT = {
   PENDING: 'Đang giữ ghế',
@@ -98,17 +98,18 @@ export default function CheckoutPage() {
         {booking.cancelReason && booking.status !== 'PENDING' && <p className="muted">{booking.cancelReason}</p>}
 
         <table className="seat-table">
-          <thead><tr><th>Ghế</th><th>Loại</th><th className="right">Giá</th></tr></thead>
+          <thead><tr><th>Ghế</th><th>Loại ghế</th><th>Loại vé</th><th className="right">Giá</th></tr></thead>
           <tbody>
             {booking.seats.map((s) => (
               <tr key={s.seatId}>
                 <td>{s.seatLabel}</td>
-                <td>{s.seatType === 'VIP' ? 'VIP' : 'Thường'}</td>
+                <td>{SEAT_TYPE_LABEL[s.seatType] || 'Thường'}</td>
+                <td>{s.ticketLabel}</td>
                 <td className="right">{money(s.price)}</td>
               </tr>
             ))}
           </tbody>
-          <tfoot><tr><th colSpan={2}>Tổng cộng</th><th className="right">{money(booking.totalPrice)}</th></tr></tfoot>
+          <tfoot><tr><th colSpan={3}>Tổng cộng</th><th className="right">{money(booking.totalPrice)}</th></tr></tfoot>
         </table>
 
         <div className="actions">

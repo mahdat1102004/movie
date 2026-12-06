@@ -17,6 +17,8 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 public class Showtime {
+    public static final String DEFAULT_FORMAT = "2D";
+
     @Id
     @Column(length = 36)
     private String id;
@@ -38,6 +40,9 @@ public class Showtime {
     @Column(name = "base_price", nullable = false)
     private Long basePrice;
 
+    @Column(length = 10)
+    private String format;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ShowtimeStatus status;
@@ -46,5 +51,6 @@ public class Showtime {
     void prePersist() {
         if (id == null) id = UUID.randomUUID().toString();
         if (status == null) status = ShowtimeStatus.SCHEDULED;
+        if (format == null) format = DEFAULT_FORMAT;
     }
 }

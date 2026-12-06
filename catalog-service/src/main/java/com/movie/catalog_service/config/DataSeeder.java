@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Component
@@ -42,10 +43,14 @@ public class DataSeeder implements ApplicationRunner {
         }
         if (cinemaRepository.count() == 0) {
             seedCinemasAndRooms();
+        } else {
+            addCoupleRows();
         }
         if (!showtimeRepository.existsByStartTimeAfter(LocalDateTime.now(clock))) {
             seedShowtimes(7);
         }
+        fillMissingFormats();
+        fillMissingPosters();
     }
 
     private void seedMovies() {
@@ -85,7 +90,7 @@ public class DataSeeder implements ApplicationRunner {
                         String age, String description, MovieStatus status) {
         return Movie.builder().title(title).genre(genre).duration(duration).releaseDate(release)
                 .country(country).language(language).ageRating(age).description(description)
-                .director("Đang cập nhật").actors("Đang cập nhật").status(status).build();
+                .director("Đang cập nhật").actors("Đang cập nhật").posterUrl(posterOf(title)).status(status).build();
     }
 
     private void seedCinemasAndRooms() {
@@ -97,16 +102,61 @@ public class DataSeeder implements ApplicationRunner {
                 .address("88 Xuân Thủy, Cầu Giấy").city("Hà Nội").hotline("1900 0003").build());
 
         for (Cinema c : List.of(c1, c2, c3)) {
-            room(c, "Phòng 1", 8, 12, 2);
-            room(c, "Phòng 2", 10, 14, 3);
+            room(c, "Phòng 1", 9, 12, 2, 1);
+            room(c, "Phòng 2", 11, 14, 3, 1);
         }
         log.info("Đã tạo dữ liệu mẫu: rạp, phòng, ghế");
     }
 
-    private void room(Cinema cinema, String name, int rows, int cols, int vipRows) {
+    private void room(Cinema cinema, String name, int rows, int cols, int vipRows, int coupleRows) {
         Room room = Room.builder().cinema(cinema).name(name).rowCount(rows).columnCount(cols).build();
-        room.getSeats().addAll(RoomService.generateSeats(room, vipRows));
+        room.getSeats().addAll(RoomService.generateSeats(room, vipRows, coupleRows));
         roomRepository.save(room);
+    }
+
+    private static final Map<String, String> POSTERS = Map.of(
+            "Hành Tinh Cuối Cùng", "hanh-tinh-cuoi-cung",
+            "Bóng Ma Phố Cổ", "bong-ma-pho-co",
+            "Mèo Mun Phiêu Lưu Ký", "meo-mun-phieu-luu-ky",
+            "Cuộc Đua Tốc Độ", "cuoc-dua-toc-do",
+            "Mùa Hè Năm Ấy", "mua-he-nam-ay",
+            "Thám Tử Sương Mù", "tham-tu-suong-mu",
+            "Rồng Lửa Thức Giấc", "rong-lua-thuc-giac",
+            "Chiến Binh Thép 3", "chien-binh-thep-3",
+            "Gia Đình Là Số Một", "gia-dinh-la-so-mot");
+
+    private static String posterOf(String title) {
+        String slug = POSTERS.get(title);
+        return slug == null ? null : "/posters/" + slug + ".jpg";
+    }
+
+    private void fillMissingPosters() {
+        List<Movie> missing = movieRepository.findAll().stream()
+                .filter(m -> m.getPosterUrl() == null && posterOf(m.getTitle()) != null).toList();
+        missing.forEach(m -> m.setPosterUrl(posterOf(m.getTitle())));
+        if (!missing.isEmpty()) log.info("Đã gán poster cho {} phim", missing.size());
+    }
+
+    private static String formatOf(Room room) {
+        return room.getName().endsWith("2") ? "3D" : Showtime.DEFAULT_FORMAT;
+    }
+
+    private void fillMissingFormats() {
+        List<Showtime> missing = showtimeRepository.findByFormatIsNull();
+        missing.forEach(s -> s.setFormat(formatOf(s.getRoom())));
+        if (!missing.isEmpty()) log.info("Đã gán định dạng 2D/3D cho {} suất chiếu", missing.size());
+    }
+
+    private void addCoupleRows() {
+        int added = 0;
+        for (Room room : roomRepository.findAll()) {
+            boolean hasCouple = room.getSeats().stream().anyMatch(s -> s.getSeatType() == SeatType.COUPLE);
+            if (hasCouple || room.getRowCount() >= 26) continue;
+            room.setRowCount(room.getRowCount() + 1);
+            room.getSeats().addAll(RoomService.coupleRow(room, room.getRowCount()));
+            added++;
+        }
+        if (added > 0) log.info("Đã thêm hàng ghế đôi cho {} phòng", added);
     }
 
     private void seedShowtimes(int days) {
@@ -128,7 +178,7 @@ public class DataSeeder implements ApplicationRunner {
                     long price = (SLOTS[s].getHour() >= 17 ? 95_000 : 75_000) + (weekend ? 10_000 : 0);
                     list.add(Showtime.builder().movie(m).room(rooms.get(r)).startTime(start)
                             .endTime(ShowtimeService.endTimeOf(start, m.getDuration()))
-                            .basePrice(price).status(ShowtimeStatus.SCHEDULED).build());
+                            .basePrice(price).format(formatOf(rooms.get(r))).status(ShowtimeStatus.SCHEDULED).build());
                 }
             }
         }

@@ -11,6 +11,7 @@ import com.movie.booking_service.dto.ShowtimeSeatMapResponse;
 import com.movie.booking_service.entity.Booking;
 import com.movie.booking_service.entity.BookingSeat;
 import com.movie.booking_service.entity.BookingStatus;
+import com.movie.booking_service.entity.TicketType;
 import com.movie.booking_service.exception.BadRequestException;
 import com.movie.booking_service.exception.ConflictException;
 import com.movie.booking_service.exception.ForbiddenException;
@@ -60,11 +61,18 @@ public class BookingService {
 
         return new ShowtimeSeatMapResponse(showtimeId, room.roomId(), room.roomName(),
                 room.rowCount(), room.columnCount(), showtime.startTime(), bookingClosedReason(showtime) == null,
-                props.maxSeats(), props.holdMinutes(), seats);
+                props.maxSeats(), props.holdMinutes(), props.vipSurcharge(), ticketOptions(showtime), seats);
+    }
+
+    public List<ShowtimeSeatMapResponse.TicketOption> ticketOptions(ShowtimeInfo showtime) {
+        return Arrays.stream(TicketType.values())
+                .map(t -> new ShowtimeSeatMapResponse.TicketOption(t.name(), t.label(), t.couple(),
+                        priceOf(showtime, t.couple() ? "COUPLE" : "NORMAL", t)))
+                .toList();
     }
 
     @Transactional
-    public BookingResponse hold(String userId, HoldSeatsRequest request) {
+    public BookingResponse hold(String userId, String userName, HoldSeatsRequest request) {
         List<String> seatIds = request.seatIds();
         if (new HashSet<>(seatIds).size() != seatIds.size()) {
             throw new BadRequestException("Danh sách ghế bị trùng");
@@ -85,6 +93,8 @@ public class BookingService {
             if (seat == null) throw new BadRequestException("Ghế " + seatId + " không thuộc phòng của suất chiếu");
             chosen.add(seat);
         }
+
+        List<TicketType> ticketTypes = assignTicketTypes(chosen, request.tickets());
 
         if (bookingRepository.anySeatInStatus(showtime.id(), seatIds, BookingStatus.PAID)) {
             throw new ConflictException("Có ghế đã được người khác đặt, vui lòng chọn ghế khác");
@@ -110,6 +120,7 @@ public class BookingService {
             Booking booking = Booking.builder()
                     .id(bookingId)
                     .userId(userId)
+                    .userName(userName == null || userName.isBlank() ? null : userName)
                     .showtimeId(showtime.id())
                     .movieId(showtime.movieId())
                     .movieTitle(showtime.movieTitle())
@@ -122,13 +133,16 @@ public class BookingService {
                     .expiresAt(now.plus(ttl))
                     .build();
             long total = 0;
-            for (SeatMapInfo.Seat seat : chosen) {
-                long price = priceOf(showtime, seat.seatType());
+            for (int i = 0; i < chosen.size(); i++) {
+                SeatMapInfo.Seat seat = chosen.get(i);
+                TicketType type = ticketTypes.get(i);
+                long price = priceOf(showtime, seat.seatType(), type);
                 booking.getSeats().add(BookingSeat.builder()
                         .booking(booking)
                         .seatId(seat.id())
                         .seatLabel(seat.seatLabel())
                         .seatType(seat.seatType())
+                        .ticketType(type)
                         .price(price)
                         .build());
                 total += price;
@@ -179,8 +193,47 @@ public class BookingService {
     }
 
     long priceOf(ShowtimeInfo showtime, String seatType) {
+        return priceOf(showtime, seatType, TicketType.defaultFor(seatType));
+    }
+
+    long priceOf(ShowtimeInfo showtime, String seatType, TicketType type) {
         long base = showtime.basePrice() == null ? 0 : showtime.basePrice();
-        return "VIP".equalsIgnoreCase(seatType) ? base + props.vipSurcharge() : base;
+        if ("COUPLE".equalsIgnoreCase(seatType)) return base * 2 + props.coupleSurcharge();
+        long price = "VIP".equalsIgnoreCase(seatType) ? base + props.vipSurcharge() : base;
+        long discount = switch (type) {
+            case STUDENT -> props.studentDiscount();
+            case SENIOR -> props.seniorDiscount();
+            default -> 0;
+        };
+        return Math.max(0, price - discount);
+    }
+
+    private List<TicketType> assignTicketTypes(List<SeatMapInfo.Seat> chosen, Map<TicketType, Integer> tickets) {
+        if (tickets == null || tickets.isEmpty()) {
+            return chosen.stream().map(s -> TicketType.defaultFor(s.seatType())).toList();
+        }
+        long coupleSeats = chosen.stream().filter(s -> "COUPLE".equalsIgnoreCase(s.seatType())).count();
+        long singleSeats = chosen.size() - coupleSeats;
+        Deque<TicketType> singles = new ArrayDeque<>();
+        int coupleTickets = 0;
+        for (TicketType type : TicketType.values()) {
+            Integer value = tickets.get(type);
+            int count = value == null ? 0 : value;
+            if (count < 0) throw new BadRequestException("Số lượng vé không hợp lệ");
+            if (type.couple()) coupleTickets += count;
+            else for (int i = 0; i < count; i++) singles.add(type);
+        }
+        if (coupleTickets != coupleSeats) {
+            throw new BadRequestException("Số vé đôi (" + coupleTickets + ") không khớp số ghế đôi đã chọn (" + coupleSeats + ")");
+        }
+        if (singles.size() != singleSeats) {
+            throw new BadRequestException("Số vé đơn (" + singles.size() + ") không khớp số ghế đơn đã chọn (" + singleSeats + ")");
+        }
+        List<TicketType> result = new ArrayList<>();
+        for (SeatMapInfo.Seat seat : chosen) {
+            result.add("COUPLE".equalsIgnoreCase(seat.seatType()) ? TicketType.COUPLE : singles.poll());
+        }
+        return result;
     }
 
     private String bookingClosedReason(ShowtimeInfo showtime) {

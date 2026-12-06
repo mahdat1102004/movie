@@ -10,5 +10,8 @@ export const catalogApi = {
   showtimesByMovie: (movieId, date, city) =>
     get(`/catalog/showtimes/movie/${movieId}`, { date, ...(city ? { city } : {}) }),
   showtime: (id) => get(`/catalog/showtimes/${id}`),
+  cinema: (id) => get(`/catalog/cinemas/${id}`),
+  roomsByCinema: (cinemaId) => get(`/catalog/rooms/cinema/${cinemaId}`),
+  showtimesByCinema: (cinemaId, date) => get(`/catalog/showtimes/cinema/${cinemaId}`, { date }),
   seatMap: (roomId) => get(`/catalog/rooms/${roomId}/seats`),
 };
