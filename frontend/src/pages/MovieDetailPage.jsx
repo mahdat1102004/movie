@@ -1,9 +1,10 @@
-import { CalendarDays, CirclePlay, Clock, Globe, Tag, Ticket } from 'lucide-react';
+import { CalendarDays, Clock, Globe, Tag, Ticket } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { catalogApi } from '../api/catalog';
 import { errorMessage } from '../api/client';
 import Poster from '../components/Poster';
+import TrailerButton from '../components/TrailerButton';
 import FormatBadge from '../components/FormatBadge';
 import { posterBackground } from '../utils/poster';
 import {
@@ -45,6 +46,9 @@ export default function MovieDetailPage() {
             </p>
             <table className="info">
               <tbody>
+                <tr><th>Thể loại</th><td>{movie.genre || 'Đang cập nhật'}</td></tr>
+                <tr><th>Quốc gia</th><td>{movie.country || 'Đang cập nhật'}</td></tr>
+                <tr><th>Thời lượng</th><td>{movie.duration > 0 ? duration(movie.duration) : 'Đang cập nhật'}</td></tr>
                 <tr><th>Khởi chiếu</th><td>{fullDate(movie.releaseDate)}</td></tr>
                 <tr><th>Ngôn ngữ</th><td>{movie.language || 'Đang cập nhật'}</td></tr>
                 <tr><th>Đạo diễn</th><td>{movie.director || 'Đang cập nhật'}</td></tr>
@@ -59,7 +63,7 @@ export default function MovieDetailPage() {
             <div className="detail-actions">
               {movie.status === 'NOW_SHOWING' && <a href="#lich-chieu" className="btn btn-yellow btn-lg"><Ticket size={20} /> Đặt vé</a>}
               {movie.trailerUrl && (
-                <a className="btn btn-outline btn-lg" href={movie.trailerUrl} target="_blank" rel="noreferrer"><CirclePlay size={20} /> Xem trailer</a>
+                <TrailerButton url={movie.trailerUrl} title={movie.title} />
               )}
             </div>
           </div>

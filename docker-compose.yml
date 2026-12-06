@@ -34,6 +34,15 @@ services:
       retries: 10
     networks: [movie-network]
 
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: movie-mailpit
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+    networks: [movie-network]
+
   auth-service:
     build: ./auth-service
     container_name: auth-service
@@ -41,6 +50,7 @@ services:
     networks: [movie-network]
     depends_on:
       mysql: { condition: service_healthy }
+      mailpit: { condition: service_started }
     environment:
       AUTH_DB_URL: jdbc:mysql://mysql:3306/auth_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8
       AUTH_DB_USERNAME: root
@@ -48,7 +58,10 @@ services:
       JPA_SHOW_SQL: "false"
       JWT_SECRET: ${JWT_SECRET}
       INTERNAL_SECRET: ${INTERNAL_SECRET}
-      NOTIFICATION_SERVICE_URL: http://notification-service:8085
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      PASSWORD_RESET_URL: ${FRONTEND_URL:-http://localhost:5173}/reset-password
+      EMAIL_VERIFICATION_URL: ${FRONTEND_URL:-http://localhost:5173}/verify-email
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8083/actuator/health"]
       interval: 15s
@@ -121,7 +134,12 @@ services:
       AUTH_SERVICE_URI: http://auth-service:8083
       CATALOG_SERVICE_URI: http://catalog-service:8081
       BOOKING_SERVICE_URI: http://booking-service:8082
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      TRUST_FORWARDED_FOR: ${TRUST_FORWARDED_FOR:-false}
     depends_on:
+      redis: { condition: service_healthy }
       auth-service: { condition: service_healthy }
       catalog-service: { condition: service_healthy }
       booking-service: { condition: service_healthy }

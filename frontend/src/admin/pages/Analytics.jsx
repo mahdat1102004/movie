@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Armchair, ChartLine, ChevronRight, Flame, Lightbulb, Repeat2, Snowflake,
@@ -10,6 +10,7 @@ import { money, toIsoDate } from '../../utils/format';
 import { BarChart, DonutChart, LineChart, Sparkline } from '../charts';
 import { Alert, PageHead } from '../ui';
 import { compactMoney } from '../format';
+import { useLiveRefresh } from '../useLiveRefresh';
 
 const PRESETS = [
   { days: 30, label: '30 ngày' },
@@ -237,7 +238,7 @@ function ShowtimeTable({ rows, onMovie, showCinema = true, showMovie = true, lim
   );
 }
 
-function MovieDetail({ movie, rows, days, weeks, go }) {
+function MovieDetail({ movie, rows, days, weeks, cinemaNames, go }) {
   const list = rows.filter((r) => r.movieId === movie.movieId);
   const [unit, setUnit] = useState('week');
   const buckets = unit === 'day'
@@ -250,6 +251,9 @@ function MovieDetail({ movie, rows, days, weeks, go }) {
     const c = list.filter((r) => r.cinemaName === name);
     return { key: name, label: name.replace('CineTicket ', ''), title: name, value: occOf(c) ?? 0, shows: c.length, tickets: sum(c, (x) => x.tickets) };
   });
+  cinemaNames.filter((name) => !cinemas.some((c) => c.key === name)).forEach((name) => cinemas.push({
+    key: name, label: name.replace('CineTicket ', '') || name, title: name, value: 0, shows: 0, tickets: 0,
+  }));
   const slots = SLOTS.map((s) => {
     const c = list.filter((r) => r.slot === s.key);
     return { key: s.key, label: s.label, title: `${s.label} (${s.hint})`, value: occOf(c) ?? 0, shows: c.length, tickets: sum(c, (x) => x.tickets) };
@@ -387,6 +391,8 @@ export default function Analytics() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const tick = useLiveRefresh();
+  const loadedRange = useRef(null);
 
   const view = params.get('view') || 'overview';
   const metric = params.get('metric');
@@ -398,21 +404,24 @@ export default function Analytics() {
   useEffect(() => {
     let cancelled = false;
     const loadFrom = shift(range.from, -COMPARE_DAYS);
-    setLoading(true);
+    if (loadedRange.current !== range) setLoading(true);
     setError('');
     Promise.all([
       adminApi.registrations(24),
       adminApi.capacity(loadFrom, range.to),
       adminApi.analytics(loadFrom, range.to),
       adminApi.analytics(range.from, range.to),
+      adminApi.cinemas(),
+      adminApi.movies({ size: 200 }),
     ])
-      .then(([regs, capacity, wide, period]) => {
-        if (!cancelled) setData({ regs, rows: buildRows(capacity, wide), period, range });
+      .then(([regs, capacity, wide, period, cinemaList, moviePage]) => {
+        if (!cancelled) loadedRange.current = range;
+        if (!cancelled) setData({ regs, rows: buildRows(capacity, wide), period, range, cinemaList, movieList: moviePage.content });
       })
       .catch((e) => !cancelled && setError(errorMessage(e)))
       .finally(() => !cancelled && setLoading(false));
     return () => { cancelled = true; };
-  }, [range]);
+  }, [range, tick]);
 
   const model = useMemo(() => {
     if (!data) return null;
@@ -441,6 +450,18 @@ export default function Analytics() {
       m.advice = adviceOf(m);
       return m;
     }).sort((a, b) => b.tickets - a.tickets);
+    data.movieList.filter((m) => m.status !== 'ENDED' && !movies.some((x) => x.movieId === m.id)).forEach((m) => movies.push({
+      movieId: m.id,
+      title: m.title,
+      showtimes: 0,
+      tickets: 0,
+      revenue: 0,
+      occupancy: null,
+      growth: null,
+      weekly: weeks.map(() => null),
+      trend: { key: 'none', label: 'Chưa có suất', tone: '', change: null },
+      advice: { text: 'Chưa có suất', tone: '' },
+    }));
     movies.forEach((m, i) => { m.color = PALETTE[i % PALETTE.length]; });
 
     const cinemas = [...new Set(rows.map((r) => r.cinemaName))].sort().map((name) => {
@@ -458,6 +479,14 @@ export default function Analytics() {
         revenuePerSeat: seats ? sum(list, (x) => x.revenue) / seats : 0,
       };
     });
+    data.cinemaList.filter((c) => c.active && !cinemas.some((x) => x.name === c.name)).forEach((c) => cinemas.push({
+      name: c.name,
+      cells: Object.fromEntries(SLOTS.map((sl) => [sl.key, { occ: null, shows: 0, tickets: 0, seats: 0 }])),
+      occupancy: null,
+      showtimes: 0,
+      revenuePerShow: 0,
+      revenuePerSeat: 0,
+    }));
     const slotTotals = Object.fromEntries(SLOTS.map((s) => {
       const c = rows.filter((r) => r.slot === s.key);
       return [s.key, { occ: occOf(c), perShow: c.length ? sum(c, (x) => x.revenue) / c.length : 0 }];
@@ -511,8 +540,8 @@ export default function Analytics() {
     const worst = [...slots].sort((a, b) => a[1].occ - b[1].occ)[0];
     if (best && best[1].occ >= 0.45) out.push({ tone: 'up', go: { metric: 'occupancy' }, text: `Khung ${SLOT_LABEL[best[0]].toLowerCase()} lấp đầy ${pct(best[1].occ)}, thu ${compactMoney(best[1].perShow)} mỗi suất. Có thể tăng giá vé khung này 5.000 - 10.000đ.` });
     if (worst && worst[1].occ < 0.3) out.push({ tone: 'down', go: { metric: 'occupancy' }, text: `Khung ${SLOT_LABEL[worst[0]].toLowerCase()} chỉ lấp đầy ${pct(worst[1].occ)}. Nên giảm giá hoặc ưu đãi HSSV, người cao tuổi để lấp ghế trống.` });
-    const weakCinema = [...model.cinemas].sort((a, b) => a.occupancy - b.occupancy)[0];
-    if (weakCinema && model.cinemas.length > 1 && weakCinema.occupancy < model.occupancy * 0.85) {
+    const weakCinema = model.cinemas.filter((c) => c.showtimes > 0).sort((a, b) => a.occupancy - b.occupancy)[0];
+    if (weakCinema && model.cinemas.filter((c) => c.showtimes > 0).length > 1 && weakCinema.occupancy < model.occupancy * 0.85) {
       out.push({ tone: 'down', go: { view: 'cinema', name: weakCinema.name }, text: `${weakCinema.name} lấp đầy ${pct(weakCinema.occupancy)}, thấp hơn mức chung ${pct(model.occupancy)}. Cân nhắc giảm suất sáng hoặc gộp phòng.` });
     }
     if (model.regMoM != null) {
@@ -642,7 +671,7 @@ export default function Analytics() {
       ) : (
         <div className={`a-fade ${loading ? 'a-dim' : ''}`} key={`${view}|${params.get('id') ?? ''}|${params.get('name') ?? ''}|${params.get('slot') ?? ''}`}>
           {view === 'movie' && (movie
-            ? <MovieDetail movie={movie} rows={model.rows} days={model.days} weeks={model.weeks} go={go} />
+            ? <MovieDetail movie={movie} rows={model.rows} days={model.days} weeks={model.weeks} cinemaNames={model.cinemas.map((c) => c.name)} go={go} />
             : <div className="a-empty">Phim này không có suất nào trong khoảng ngày đã chọn</div>)}
           {view === 'cinema' && <CinemaDetail name={params.get('name')} rows={model.rows} weeks={model.weeks} movies={model.movies} go={go} />}
           {view === 'cell' && <CellDetail name={params.get('name')} slot={params.get('slot')} rows={model.rows} movies={model.movies} go={go} />}

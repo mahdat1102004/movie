@@ -20,6 +20,7 @@ import com.movie.booking_service.lock.SeatLockService;
 import com.movie.booking_service.repository.BookingRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,14 +50,16 @@ public class BookingService {
                 bookingRepository.findSeatIdsByShowtimeAndStatus(showtimeId, BookingStatus.PAID));
         Map<String, String> held = seatLockService.holders(showtimeId,
                 room.seats().stream().map(SeatMapInfo.Seat::id).toList());
+        Set<String> paying = new HashSet<>(bookingRepository.findIdsByShowtimeAndStatus(showtimeId, BookingStatus.PAYING));
 
         List<ShowtimeSeatMapResponse.Seat> seats = room.seats().stream()
                 .sorted(Comparator.comparing(SeatMapInfo.Seat::gridRow).thenComparing(SeatMapInfo.Seat::gridColumn))
                 .map(s -> new ShowtimeSeatMapResponse.Seat(s.id(), s.rowName(), s.seatLabel(), s.seatType(),
                         s.gridRow(), s.gridColumn(), priceOf(showtime, s.seatType()),
                         booked.contains(s.id()) ? SeatStatus.BOOKED
-                                : held.containsKey(s.id()) ? SeatStatus.HELD
-                                : SeatStatus.AVAILABLE))
+                                : !held.containsKey(s.id()) ? SeatStatus.AVAILABLE
+                                : paying.contains(held.get(s.id())) ? SeatStatus.PAYING
+                                : SeatStatus.HELD))
                 .toList();
 
         return new ShowtimeSeatMapResponse(showtimeId, room.roomId(), room.roomName(),
@@ -96,27 +99,23 @@ public class BookingService {
 
         List<TicketType> ticketTypes = assignTicketTypes(chosen, request.tickets());
 
-        if (bookingRepository.anySeatInStatus(showtime.id(), seatIds, BookingStatus.PAID)) {
-            throw new ConflictException("Có ghế đã được người khác đặt, vui lòng chọn ghế khác");
-        }
-
         LocalDateTime now = LocalDateTime.now(clock);
         for (Booking old : bookingRepository.findByUserIdAndShowtimeIdAndStatus(
                 userId, showtime.id(), BookingStatus.PENDING)) {
             close(old, BookingStatus.CANCELLED, "Đã chọn lại ghế");
         }
+        List<String> sortedSeatIds = seatIds.stream().sorted().toList();
+        ensureSeatsFree(showtime.id(), sortedSeatIds, now);
+        bookingRepository.flush();
 
         String bookingId = UUID.randomUUID().toString();
         Duration ttl = Duration.ofMinutes(props.holdMinutes());
-        List<String> locked = new ArrayList<>();
+        String taken = seatLockService.lockAll(showtime.id(), sortedSeatIds, bookingId, ttl);
+        if (taken != null) {
+            throw new ConflictException("Ghế " + roomSeats.get(taken).seatLabel()
+                    + " vừa có người khác giữ, vui lòng chọn ghế khác");
+        }
         try {
-            for (SeatMapInfo.Seat seat : chosen) {
-                if (!seatLockService.lock(showtime.id(), seat.id(), bookingId, ttl)) {
-                    throw new ConflictException("Ghế " + seat.seatLabel() + " vừa có người khác giữ, vui lòng chọn ghế khác");
-                }
-                locked.add(seat.id());
-            }
-
             Booking booking = Booking.builder()
                     .id(bookingId)
                     .userId(userId)
@@ -133,7 +132,10 @@ public class BookingService {
                     .expiresAt(now.plus(ttl))
                     .build();
             long total = 0;
-            for (int i = 0; i < chosen.size(); i++) {
+            List<Integer> order = new ArrayList<>();
+            for (int i = 0; i < chosen.size(); i++) order.add(i);
+            order.sort(Comparator.comparing(i -> chosen.get(i).id()));
+            for (int i : order) {
                 SeatMapInfo.Seat seat = chosen.get(i);
                 TicketType type = ticketTypes.get(i);
                 long price = priceOf(showtime, seat.seatType(), type);
@@ -144,16 +146,88 @@ public class BookingService {
                         .seatType(seat.seatType())
                         .ticketType(type)
                         .price(price)
+                        .activeKey(BookingSeat.activeKey(showtime.id(), seat.id()))
                         .build());
                 total += price;
             }
             booking.setTotalPrice(total);
-            Booking saved = bookingRepository.save(booking);
+            Booking saved = bookingRepository.saveAndFlush(booking);
             log.info("User {} giữ {} ghế suất {} (booking {})", userId, chosen.size(), showtime.id(), bookingId);
             return BookingResponse.from(saved, now);
+        } catch (DataIntegrityViolationException e) {
+            seatLockService.release(showtime.id(), seatIds, bookingId);
+            throw new ConflictException("Có ghế vừa được người khác giữ, vui lòng chọn ghế khác");
         } catch (RuntimeException e) {
-            seatLockService.release(showtime.id(), locked, bookingId);
+            seatLockService.release(showtime.id(), seatIds, bookingId);
             throw e;
+        }
+    }
+
+    @Transactional(noRollbackFor = ConflictException.class)
+    public BookingResponse startPayment(String userId, String bookingId) {
+        Booking booking = findOwned(userId, bookingId);
+        expireIfOverdue(booking);
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (booking.getStatus() == BookingStatus.PAYING || booking.getStatus() == BookingStatus.PAID) {
+            return BookingResponse.from(booking, now);
+        }
+        if (booking.getStatus() != BookingStatus.PENDING) {
+            throw new BadRequestException("Đơn đã hết hạn hoặc đã hủy, vui lòng chọn ghế lại");
+        }
+        LocalDateTime until = now.plusMinutes(props.paymentMinutes());
+        if (booking.getExpiresAt() != null && booking.getExpiresAt().isAfter(until)) until = booking.getExpiresAt();
+        if (!seatLockService.extend(booking.getShowtimeId(), booking.seatIds(), booking.getId(), Duration.between(now, until))) {
+            close(booking, BookingStatus.EXPIRED, "Ghế không còn được giữ");
+            throw new ConflictException("Ghế không còn được giữ cho bạn, vui lòng chọn ghế lại");
+        }
+        booking.setStatus(BookingStatus.PAYING);
+        booking.setExpiresAt(until);
+        log.info("Booking {} bắt đầu thanh toán, giữ ghế tới {}", bookingId, until);
+        return BookingResponse.from(bookingRepository.saveAndFlush(booking), now);
+    }
+
+    @Transactional(noRollbackFor = ConflictException.class)
+    public BookingResponse confirmPayment(String userId, String bookingId, String paymentRef) {
+        Booking booking = findOwned(userId, bookingId);
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (booking.getStatus() == BookingStatus.PAID) return BookingResponse.from(booking, now);
+        expireIfOverdue(booking);
+        if (booking.getStatus() == BookingStatus.PENDING) {
+            throw new BadRequestException("Đơn chưa vào bước thanh toán");
+        }
+        if (booking.getStatus() != BookingStatus.PAYING) {
+            throw new BadRequestException("Đơn đã hết hạn thanh toán hoặc đã hủy, vui lòng chọn ghế lại");
+        }
+        Map<String, String> holders = seatLockService.holders(booking.getShowtimeId(), booking.seatIds());
+        boolean ownsAll = booking.seatIds().stream().allMatch(id -> booking.getId().equals(holders.get(id)));
+        if (!ownsAll) {
+            close(booking, BookingStatus.EXPIRED, "Ghế không còn được giữ khi thanh toán");
+            throw new ConflictException("Ghế không còn được giữ cho bạn, vui lòng chọn ghế lại");
+        }
+        booking.setStatus(BookingStatus.PAID);
+        booking.setPaidAt(now);
+        booking.setPaymentRef(paymentRef == null || paymentRef.isBlank()
+                ? "DEMO-" + booking.getId().substring(0, 8).toUpperCase() : paymentRef.trim());
+        booking.setExpiresAt(null);
+        Booking saved = bookingRepository.saveAndFlush(booking);
+        seatLockService.release(booking.getShowtimeId(), booking.seatIds(), booking.getId());
+        log.info("Booking {} đã thanh toán ({})", bookingId, saved.getPaymentRef());
+        return BookingResponse.from(saved, now);
+    }
+
+    private void ensureSeatsFree(String showtimeId, List<String> seatIds, LocalDateTime now) {
+        List<String> keys = seatIds.stream().map(id -> BookingSeat.activeKey(showtimeId, id)).toList();
+        for (BookingSeat seat : bookingRepository.findActiveSeats(keys)) {
+            Booking other = seat.getBooking();
+            if (other.getStatus().holdsSeats() && isOverdue(other, now)) {
+                close(other, BookingStatus.EXPIRED, "Hết thời gian giữ ghế");
+                continue;
+            }
+            throw new ConflictException("Ghế " + seat.getSeatLabel() + switch (other.getStatus()) {
+                case PAID -> " đã được người khác đặt";
+                case PAYING -> " đang có người thanh toán";
+                default -> " đang có người khác giữ";
+            } + ", vui lòng chọn ghế khác");
         }
     }
 
@@ -168,7 +242,7 @@ public class BookingService {
     public BookingResponse cancel(String userId, String bookingId, String reason) {
         Booking booking = findOwned(userId, bookingId);
         expireIfOverdue(booking);
-        if (booking.getStatus() != BookingStatus.PENDING) {
+        if (!booking.getStatus().holdsSeats()) {
             throw new BadRequestException("Chỉ hủy được đơn đang giữ ghế (trạng thái hiện tại: " + booking.getStatus() + ")");
         }
         close(booking, BookingStatus.CANCELLED,
@@ -186,9 +260,9 @@ public class BookingService {
 
     @Transactional
     public int expireOverdue() {
-        List<Booking> overdue = bookingRepository.findByStatusAndExpiresAtBefore(
-                BookingStatus.PENDING, LocalDateTime.now(clock));
-        overdue.forEach(b -> close(b, BookingStatus.EXPIRED, "Hết thời gian giữ ghế"));
+        List<Booking> overdue = bookingRepository.findByStatusInAndExpiresAtBefore(
+                List.of(BookingStatus.PENDING, BookingStatus.PAYING), LocalDateTime.now(clock));
+        overdue.forEach(this::expireIfOverdue);
         return overdue.size();
     }
 
@@ -255,11 +329,14 @@ public class BookingService {
         return booking;
     }
 
+    private boolean isOverdue(Booking booking, LocalDateTime now) {
+        return booking.getExpiresAt() != null && !booking.getExpiresAt().isAfter(now);
+    }
+
     private void expireIfOverdue(Booking booking) {
-        if (booking.getStatus() == BookingStatus.PENDING
-                && booking.getExpiresAt() != null
-                && !booking.getExpiresAt().isAfter(LocalDateTime.now(clock))) {
-            close(booking, BookingStatus.EXPIRED, "Hết thời gian giữ ghế");
+        if (booking.getStatus().holdsSeats() && isOverdue(booking, LocalDateTime.now(clock))) {
+            close(booking, BookingStatus.EXPIRED,
+                    booking.getStatus() == BookingStatus.PAYING ? "Hết thời gian thanh toán" : "Hết thời gian giữ ghế");
         }
     }
 
@@ -267,6 +344,7 @@ public class BookingService {
         booking.setStatus(status);
         booking.setCancelReason(reason);
         booking.setExpiresAt(null);
+        booking.getSeats().forEach(seat -> seat.setActiveKey(null));
         seatLockService.release(booking.getShowtimeId(), booking.seatIds(), booking.getId());
     }
 }

@@ -85,10 +85,12 @@ public class AuthController {
 
     @GetMapping("/internal/users/{userId}")
     public ResponseEntity<UserInternalResponseDTO> getInternalUserById(
-            @RequestHeader("X-Internal-Secret") String internalSecretHeader,
+            @RequestHeader(value = "X-Internal-Secret", required = false) String internalSecretHeader,
             @PathVariable String userId
     ) {
-        if (!internalSecret.equals(internalSecretHeader)) {
+        if (internalSecretHeader == null || internalSecret == null || !java.security.MessageDigest.isEqual(
+                internalSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                internalSecretHeader.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
 

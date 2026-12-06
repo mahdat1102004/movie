@@ -15,6 +15,7 @@ public record BookingResponse(
         BookingStatus status, Long totalPrice,
         LocalDateTime createdAt, LocalDateTime expiresAt, long secondsLeft,
         String cancelReason,
+        LocalDateTime paidAt, String paymentRef,
         List<Seat> seats
 ) {
     public record Seat(String seatId, String seatLabel, String seatType, String ticketType, String ticketLabel,
@@ -26,7 +27,7 @@ public record BookingResponse(
     }
 
     public static BookingResponse from(Booking b, LocalDateTime now) {
-        long secondsLeft = b.getStatus() == BookingStatus.PENDING && b.getExpiresAt() != null
+        long secondsLeft = b.getStatus().holdsSeats() && b.getExpiresAt() != null
                 ? Math.max(0, Duration.between(now, b.getExpiresAt()).getSeconds())
                 : 0;
         return new BookingResponse(b.getId(), b.getShowtimeId(),
@@ -35,6 +36,7 @@ public record BookingResponse(
                 b.getStatus(), b.getTotalPrice(),
                 b.getCreatedAt(), b.getExpiresAt(), secondsLeft,
                 b.getCancelReason(),
+                b.getPaidAt(), b.getPaymentRef(),
                 b.getSeats().stream().map(Seat::from).toList());
     }
 }

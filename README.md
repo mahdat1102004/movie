@@ -99,6 +99,8 @@ Xem sơ đồ ghế công khai; các API còn lại cần đăng nhập (gateway
 | GET | `/api/v1/booking/showtimes/{showtimeId}/seats` | Sơ đồ ghế của suất, mỗi ghế có giá và trạng thái `AVAILABLE` / `HELD` / `BOOKED` |
 | POST | `/api/v1/booking/hold` | Giữ ghế `{showtimeId, seatIds}`, tạo đơn `PENDING` hết hạn sau 10 phút |
 | GET | `/api/v1/booking/{id}` | Chi tiết đơn, kèm số giây giữ ghế còn lại |
+| POST | `/api/v1/booking/{id}/payment/start` | Vào bước thanh toán: đơn chuyển `PAYING`, ghế hiện "Đang thanh toán" với người khác |
+| POST | `/api/v1/booking/{id}/payment/confirm` | Xác nhận thanh toán (bản demo), gọi lại nhiều lần vẫn chỉ ra một vé |
 | PUT | `/api/v1/booking/{id}/cancel` | Hủy giữ ghế, trả ghế lại ngay |
 | GET | `/api/v1/booking/my-bookings` | Các đơn của tài khoản đang đăng nhập |
 
@@ -108,10 +110,27 @@ vẫn thuộc đơn đó. Job chạy mỗi 30 giây chuyển đơn quá hạn sa
 ngừng bán trước giờ chiếu 15 phút, ghế VIP cộng thêm 20.000đ so với giá vé thường. Chọn lại ghế cho cùng
 suất thì đơn đang giữ trước đó được hủy tự động.
 
+### Chống hai người đặt trùng một ghế
+
+Tình huống: suất chiếu còn đúng một ghế, A và B bấm cách nhau 40 ms. Hệ thống chặn bằng nhiều lớp, lớp sau vẫn chặn được nếu lớp trước lọt:
+
+| Lớp | Làm gì | Chặn được gì |
+|---|---|---|
+| Redis (`SET` trong script Lua) | Giữ tất cả ghế của một đơn trong một lệnh nguyên tử: được hết hoặc không được ghế nào. Ghế tự hết hạn theo TTL | Phần lớn tranh chấp khi suất hot, không để dồn hết xuống database |
+| Database: cột `active_key` duy nhất | Mỗi ghế của một suất chỉ có một dòng còn hiệu lực (`suất:ghế`). Ghi trùng thì database từ chối, service trả 409 "ghế vừa có người chọn" và không đi tiếp | Trường hợp Redis mất khóa hoặc hai request lọt qua cùng lúc |
+| Transaction | Đổi trạng thái, tạo đơn, ghi ghế nằm trong một giao dịch; lỗi giữa chừng thì quay lại hết và nhả khóa Redis | Ghế bị treo khi một bước lỗi |
+| Khóa lạc quan (`version` trên đơn) | Hai thao tác cùng sửa một đơn (ví dụ job hết hạn và xác nhận thanh toán) thì thao tác sau bị từ chối | Ghi đè trạng thái đơn |
+| Hết hạn tính ngay lúc kiểm tra | Ghế đang giữ mà quá hạn được coi là trống ngay khi người sau chọn, không cần chờ job | Ghế bị "treo oan" giữa hai lần job chạy |
+| Thứ tự cố định và thử lại | Khóa ghế theo thứ tự mã ghế, gặp khóa chéo thì tự thử lại tối đa 3 lần | Deadlock khi hai nhóm chọn chéo ghế |
+
+Trạng thái đơn: `PENDING` (giữ ghế 10 phút) → `PAYING` (đang thanh toán, còn ít nhất 5 phút) → `PAID`. Quá hạn thì `EXPIRED` và ghế mở lại. Job chạy mỗi 30 giây chỉ để dọn dữ liệu, không phải cách duy nhất để nhả ghế.
+
+Test tái hiện tình huống nằm trong `BookingServiceApplicationTests`: 12 người tranh một ghế, ghế cuối hai người cách nhau 40 ms, Redis mất khóa mà database vẫn chặn.
+
 ## Kiểm thử
 
 ```bash
 cd catalog-service && mvn test    # 7 test, dùng H2 nên không cần MySQL
-cd booking-service && mvn test    # 8 test, dùng H2 và bộ giữ ghế trong bộ nhớ, không cần MySQL/Redis
+cd booking-service && mvn test    # 18 test, dùng H2 và bộ giữ ghế trong bộ nhớ, không cần MySQL/Redis
 cd frontend && npm run lint && npm run build
 ```

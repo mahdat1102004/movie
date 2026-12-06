@@ -72,6 +72,7 @@ public class TestConfig {
 
         public void clear() {
             holds.clear();
+            bypass = false;
         }
 
         private String key(String showtimeId, String seatId) {
@@ -87,12 +88,35 @@ public class TestConfig {
             return h;
         }
 
+        public volatile boolean bypass;
+
         @Override
-        public synchronized boolean lock(String showtimeId, String seatId, String bookingId, Duration ttl) {
-            String key = key(showtimeId, seatId);
-            if (live(key) != null) return false;
-            holds.put(key, new Hold(bookingId, clock.instant().plus(ttl)));
+        public synchronized String lockAll(String showtimeId, List<String> seatIds, String bookingId, Duration ttl) {
+            if (bypass) return null;
+            for (String seatId : seatIds) {
+                Hold h = live(key(showtimeId, seatId));
+                if (h != null && !h.bookingId().equals(bookingId)) return seatId;
+            }
+            for (String seatId : seatIds) {
+                holds.put(key(showtimeId, seatId), new Hold(bookingId, clock.instant().plus(ttl)));
+            }
+            return null;
+        }
+
+        @Override
+        public synchronized boolean extend(String showtimeId, Collection<String> seatIds, String bookingId, Duration ttl) {
+            for (String seatId : seatIds) {
+                Hold h = live(key(showtimeId, seatId));
+                if (h == null || !h.bookingId().equals(bookingId)) return false;
+            }
+            for (String seatId : seatIds) {
+                holds.put(key(showtimeId, seatId), new Hold(bookingId, clock.instant().plus(ttl)));
+            }
             return true;
+        }
+
+        public synchronized void drop(String showtimeId, String seatId) {
+            holds.remove(key(showtimeId, seatId));
         }
 
         @Override

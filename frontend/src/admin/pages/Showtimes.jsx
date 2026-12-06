@@ -3,20 +3,15 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Ban, Plus, ReceiptText, X } from 'lucide-react';
 import { adminApi } from '../../api/admin';
 import { errorMessage } from '../../api/client';
-import { fullDate, money, timeOf, toIsoDate } from '../../utils/format';
+import { addDays, fullDate, money, timeOf, toIsoDate } from '../../utils/format';
 import { Alert, FormatBadge, Modal, PageHead, ShowtimeStatusBadge } from '../ui';
 import { useStatsModal } from '../statsModal';
 
-function addDays(iso, n) {
-  const d = new Date(`${iso}T00:00:00`);
-  d.setDate(d.getDate() + n);
-  return toIsoDate(d);
-}
 
-function ShowtimeForm({ movies, cinemas, rooms, onClose, onSaved }) {
+function ShowtimeForm({ movies, cinemas, rooms, initialCinemaId, initialMovieId, onClose, onSaved }) {
   const [form, setForm] = useState({
-    movieId: movies[0]?.id || '',
-    cinemaId: cinemas[0]?.id || '',
+    movieId: (movies.some((m) => m.id === initialMovieId) ? initialMovieId : movies[0]?.id) || '',
+    cinemaId: (cinemas.some((c) => c.id === initialCinemaId) ? initialCinemaId : cinemas[0]?.id) || '',
     roomId: '',
     date: addDays(toIsoDate(new Date()), 1),
     format: '2D',
@@ -147,7 +142,7 @@ export default function Showtimes() {
   const [movies, setMovies] = useState([]);
   const [cinemas, setCinemas] = useState([]);
   const [rooms, setRooms] = useState([]);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(params.get('new') === '1');
   const [cancelling, setCancelling] = useState(null);
   const [msg, setMsg] = useState({});
 
@@ -257,8 +252,8 @@ export default function Showtimes() {
         </div>
       </div>
 
-      {creating && (
-        <ShowtimeForm movies={movies.filter((m) => m.status !== 'ENDED')} cinemas={cinemas} rooms={rooms} onClose={() => setCreating(false)}
+      {creating && movies.length > 0 && cinemas.length > 0 && rooms.length > 0 && (
+        <ShowtimeForm initialCinemaId={filter.cinemaId} initialMovieId={filter.movieId} movies={movies.filter((m) => m.status !== 'ENDED')} cinemas={cinemas} rooms={rooms} onClose={() => { setCreating(false); setParams((p) => { const n = new URLSearchParams(p); n.delete('new'); return n; }, { replace: true }); }}
           onSaved={(text) => { if (text) { setCreating(false); setMsg({ success: text }); } load(); }} />
       )}
       {cancelling && (

@@ -2,11 +2,14 @@ package com.movie.booking_service.lock;
 
 import java.time.Duration;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 
 public interface SeatLockService {
 
-    boolean lock(String showtimeId, String seatId, String bookingId, Duration ttl);
+    String lockAll(String showtimeId, List<String> seatIds, String bookingId, Duration ttl);
+
+    boolean extend(String showtimeId, Collection<String> seatIds, String bookingId, Duration ttl);
 
     void release(String showtimeId, Collection<String> seatIds, String bookingId);
 

@@ -1,0 +1,26 @@
+spring:
+  mail:
+    host: localhost
+    port: 1025
+  datasource:
+    url: jdbc:h2:mem:auth_test;MODE=MySQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+  movie:
+    jwt:
+      secret: dGVzdHNlY3JldHRlc3RzZWNyZXR0ZXN0c2VjcmV0dGVzdHNlY3JldDEyMzQ1Ng==
+      expirationMs: 600000
+      refresh-expiration: 6000000
+app:
+  internal-secret: test-internal
+  password-reset-expiration-ms: 900000
+  password-reset-url: http://localhost:5173/reset-password
+  email-verification-expiration-ms: 86400000
+  email-verification-url: http://localhost:5173/verify-email

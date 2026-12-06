@@ -1,15 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowDown, ArrowUp, Building2, CalendarClock, Clapperboard, DoorOpen, Film, ReceiptText, Ticket, Users, Wallet,
 } from 'lucide-react';
 import { adminApi } from '../../api/admin';
 import { errorMessage } from '../../api/client';
-import { money, toIsoDate } from '../../utils/format';
+import { addDays, money, toIsoDate } from '../../utils/format';
 import { AreaChart, BarList, DonutChart } from '../charts';
 import { Alert, BookingStatusBadge, PageHead } from '../ui';
 import { compactMoney, dateTime } from '../format';
 import { useStatsModal } from '../statsModal';
+import { useLiveRefresh } from '../useLiveRefresh';
 
 const RANGES = [
   { days: 7, label: '7 ngày' },
@@ -24,9 +25,11 @@ const STATUS_COLORS = [
   { key: 'expiredBookings', label: 'Hết hạn', color: '#98a2b3' },
 ];
 
+const num = (v) => Number(v ?? 0).toLocaleString('vi-VN');
+
 const SEAT_LABEL = { NORMAL: 'Ghế thường', VIP: 'Ghế VIP', COUPLE: 'Ghế đôi' };
 
-function Metric({ icon, label, value, change, to }) {
+function Metric({ icon, label, value, full, change, to }) {
   const Icon = icon;
   return (
     <Link to={to} className="a-card a-metric a-metric-link" title={to.includes('/bookings') ? 'Xem danh sách đơn' : 'Xem biểu đồ chi tiết'}>
@@ -34,7 +37,7 @@ function Metric({ icon, label, value, change, to }) {
       <div className="a-metric-row">
         <div>
           <div className="a-metric-label">{label}</div>
-          <div className="a-metric-value">{value}</div>
+          <div className="a-metric-value" title={full}>{value}</div>
         </div>
         {change != null && (
           <span className={`a-badge ${change >= 0 ? 'success' : 'error'}`}>
@@ -62,10 +65,12 @@ export default function Dashboard() {
   const [stats, setStats] = useState(null);
   const [overview, setOverview] = useState(null);
   const [recent, setRecent] = useState([]);
+  const [network, setNetwork] = useState(null);
   const [error, setError] = useState('');
   const { openMovie, openCinema, modal } = useStatsModal();
   const navigate = useNavigate();
   const today = toIsoDate(new Date());
+  const tick = useLiveRefresh();
 
   useEffect(() => {
     const to = new Date();
@@ -73,12 +78,44 @@ export default function Dashboard() {
     from.setDate(to.getDate() - days + 1);
     setError('');
     adminApi.stats(toIsoDate(from), toIsoDate(to)).then(setStats).catch((e) => setError(errorMessage(e)));
-  }, [days]);
+  }, [days, tick]);
 
   useEffect(() => {
     adminApi.overview().then(setOverview).catch((e) => setError(errorMessage(e)));
     adminApi.bookings({ page: 0, size: 6 }).then((p) => setRecent(p.content)).catch(() => null);
-  }, []);
+    const start = toIsoDate(new Date());
+    Promise.all([adminApi.cinemas(), adminApi.rooms(), adminApi.showtimes({ from: start, to: addDays(start, 30), status: 'SCHEDULED' }), adminApi.movies({ size: 200 })])
+      .then(([cinemas, rooms, showtimes, movies]) => setNetwork({ cinemas, rooms, showtimes, movies: movies.content }))
+      .catch(() => null);
+  }, [tick]);
+
+  const movieRows = useMemo(() => {
+    if (!stats) return [];
+    const extra = (network?.movies ?? [])
+      .filter((m) => m.status !== 'ENDED' && !stats.topMovies.some((x) => x.movieId === m.id))
+      .map((m) => ({ movieId: m.id, movieTitle: m.title, posterUrl: m.posterUrl, bookings: 0, tickets: 0, revenue: 0 }));
+    return [...stats.topMovies, ...extra];
+  }, [stats, network]);
+
+  const cinemaRows = useMemo(() => {
+    if (!stats) return [];
+    const sold = new Map(stats.byCinema.map((c) => [c.name, c]));
+    const rows = (network?.cinemas ?? []).filter((c) => c.active || sold.has(c.name)).map((c) => ({
+      id: c.id,
+      name: c.name,
+      revenue: sold.get(c.name)?.revenue ?? 0,
+      tickets: sold.get(c.name)?.tickets ?? 0,
+      rooms: network.rooms.filter((r) => r.cinemaId === c.id && r.active).length,
+      upcoming: network.showtimes.filter((s) => s.cinemaId === c.id).length,
+    }));
+    stats.byCinema.filter((c) => !rows.some((r) => r.name === c.name)).forEach((c) => rows.push({ ...c, upcoming: null }));
+    return rows.sort((a, b) => b.revenue - a.revenue || a.name.localeCompare(b.name));
+  }, [stats, network]);
+  const seatRows = useMemo(() => {
+    const sold = new Map((stats?.bySeatType ?? []).map((t) => [t.name, t]));
+    const keys = [...new Set([...Object.keys(SEAT_LABEL), ...sold.keys()])];
+    return keys.map((k) => sold.get(k) ?? { name: k, tickets: 0, revenue: 0 }).sort((a, b) => b.tickets - a.tickets);
+  }, [stats]);
 
   const change = stats && stats.previousRevenue > 0
     ? ((stats.revenue - stats.previousRevenue) / stats.previousRevenue) * 100
@@ -97,10 +134,10 @@ export default function Dashboard() {
       <Alert error={error} />
 
       <div className="a-grid">
-        <div className="a-col-3"><Metric icon={Wallet} label="Doanh thu" value={stats ? money(stats.revenue) : '...'} change={change} to="/admin/analytics?metric=revenue" /></div>
-        <div className="a-col-3"><Metric icon={Ticket} label="Vé đã bán" value={stats?.ticketsSold ?? '...'} to="/admin/analytics?metric=tickets" /></div>
-        <div className="a-col-3"><Metric icon={ReceiptText} label="Đơn đã thanh toán" value={stats?.paidBookings ?? '...'} to="/admin/bookings?status=PAID" /></div>
-        <div className="a-col-3"><Metric icon={Users} label="Khách đã mua vé" value={stats?.customers ?? '...'} to="/admin/analytics?metric=customers" /></div>
+        <div className="a-col-3"><Metric icon={Wallet} label="Doanh thu" value={stats ? compactMoney(stats.revenue) : '...'} full={stats ? money(stats.revenue) : undefined} change={change} to="/admin/analytics?metric=revenue" /></div>
+        <div className="a-col-3"><Metric icon={Ticket} label="Vé đã bán" value={stats ? num(stats.ticketsSold) : '...'} to="/admin/analytics?metric=tickets" /></div>
+        <div className="a-col-3"><Metric icon={ReceiptText} label="Đơn đã thanh toán" value={stats ? num(stats.paidBookings) : '...'} to="/admin/bookings?status=PAID" /></div>
+        <div className="a-col-3"><Metric icon={Users} label="Khách đã mua vé" value={stats ? num(stats.customers) : '...'} to="/admin/analytics?metric=customers" /></div>
 
         <div className="a-col-3"><Mini icon={Clapperboard} label="Phim đang chiếu" value={overview?.nowShowing ?? '...'} to="/admin/movies?status=NOW_SHOWING" /></div>
         <div className="a-col-3"><Mini icon={CalendarClock} label="Suất chiếu còn lại hôm nay" value={overview?.todayShowtimes ?? '...'} to={`/admin/showtimes?from=${today}&to=${today}`} /></div>
@@ -157,7 +194,7 @@ export default function Dashboard() {
                   <tr><th>Phim</th><th className="num">Số đơn</th><th className="num">Vé bán</th><th className="num">Doanh thu</th><th style={{ width: '24%' }}>Tỷ trọng</th></tr>
                 </thead>
                 <tbody>
-                  {stats?.topMovies.map((m) => (
+                  {movieRows.map((m) => (
                     <tr key={m.movieId} className="a-row-click" tabIndex={0} title="Xem doanh thu theo rạp và tháng"
                       onClick={() => openMovie(m.movieId)} onKeyDown={(e) => e.key === 'Enter' && openMovie(m.movieId)}>
                       <td>
@@ -176,7 +213,7 @@ export default function Dashboard() {
                       </td>
                     </tr>
                   ))}
-                  {stats && !stats.topMovies.length && (
+                  {stats && !movieRows.length && (
                     <tr><td colSpan={5} className="a-empty">Chưa có vé nào được bán trong kỳ này</td></tr>
                   )}
                 </tbody>
@@ -188,12 +225,14 @@ export default function Dashboard() {
         <div className="a-col-4 a-card">
           <div className="a-card-head"><div><h3>Doanh thu theo rạp</h3><p>Bấm vào rạp để xem phim nào chiếu và tỷ trọng</p></div></div>
           <div className="a-card-body">
-            {stats?.byCinema.length
-              ? <BarList items={stats.byCinema} labelOf={(c) => c.name} valueOf={(c) => c.revenue} format={compactMoney} onItemClick={(c) => openCinema(c.name)} titleOf={(c) => money(c.revenue)} />
-              : <div className="a-empty">Chưa có dữ liệu</div>}
+            {cinemaRows.length
+              ? <BarList items={cinemaRows} labelOf={(c) => c.name} valueOf={(c) => c.revenue} format={compactMoney}
+                onItemClick={(c) => openCinema(c.name)}
+                titleOf={(c) => `${money(c.revenue)} · ${c.tickets} vé`} />
+              : <div className="a-empty">{stats ? 'Chưa có dữ liệu' : 'Đang tải...'}</div>}
             <h3 style={{ marginTop: 20 }}>Loại ghế đã bán</h3>
-            {stats?.bySeatType.length
-              ? <BarList items={stats.bySeatType} labelOf={(c) => SEAT_LABEL[c.name] || c.name} valueOf={(c) => c.tickets} format={(v) => `${v} vé`} />
+            {stats
+              ? <BarList items={seatRows} labelOf={(c) => SEAT_LABEL[c.name] || c.name} valueOf={(c) => c.tickets} format={(v) => `${v} vé`} />
               : <div className="a-empty">Chưa có dữ liệu</div>}
           </div>
         </div>

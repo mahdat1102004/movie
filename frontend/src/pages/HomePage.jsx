@@ -5,9 +5,10 @@ import { errorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import MovieCard from '../components/MovieCard';
 import Poster from '../components/Poster';
+import TrailerButton from '../components/TrailerButton';
 import { posterBackground } from '../utils/poster';
 import { duration, shortDate, timeOf, toIsoDate, weekdayLabel } from '../utils/format';
-import { ChevronLeft, ChevronRight, CirclePlay, Clock, Info, Tag, Ticket } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock, Info, Tag, Ticket } from 'lucide-react';
 
 const TABS = [
   { key: 'NOW_SHOWING', label: 'Phim đang chiếu' },
@@ -97,7 +98,7 @@ function HeroCarousel({ movies }) {
               <div className="hero-actions">
                 <Link to={`/movies/${m.id}#lich-chieu`} className="btn btn-yellow btn-lg"><Ticket size={20} /> Đặt vé ngay</Link>
                 {m.trailerUrl
-                  ? <a href={m.trailerUrl} target="_blank" rel="noreferrer" className="btn btn-outline btn-lg"><CirclePlay size={20} /> Xem trailer</a>
+                  ? <TrailerButton url={m.trailerUrl} title={m.title} />
                   : <Link to={`/movies/${m.id}`} className="btn btn-outline btn-lg"><Info size={20} /> Chi tiết phim</Link>}
               </div>
             </div>

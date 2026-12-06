@@ -6,7 +6,9 @@ import lombok.*;
 import java.util.UUID;
 
 @Entity
-@Table(name = "booking_seats", indexes = @Index(name = "idx_booking_seat_seat", columnList = "seat_id"))
+@Table(name = "booking_seats",
+        indexes = @Index(name = "idx_booking_seat_seat", columnList = "seat_id"),
+        uniqueConstraints = @UniqueConstraint(name = "uk_booking_seat_active", columnNames = "active_key"))
 @Getter
 @Setter
 @NoArgsConstructor
@@ -36,6 +38,13 @@ public class BookingSeat {
 
     @Column(nullable = false)
     private Long price;
+
+    @Column(name = "active_key", length = 80)
+    private String activeKey;
+
+    public static String activeKey(String showtimeId, String seatId) {
+        return showtimeId + ":" + seatId;
+    }
 
     @PrePersist
     void prePersist() {

@@ -37,11 +37,28 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<Map<String, String>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
         return ResponseEntity.badRequest()
-                .body(Map.of("error", "Tham số '" + ex.getName() + "' không hợp lệ: " + ex.getValue()));
+                .body(Map.of("error", "Tham số '" + ex.getName() + "' không hợp lệ"));
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, String>> handleTooLarge(MaxUploadSizeExceededException ex) {
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(Map.of("error", "Ảnh poster tối đa 5MB"));
+    }
+
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, String>> handleUnreadable(Exception ex) {
+        return ResponseEntity.badRequest().body(Map.of("error", "Dữ liệu gửi lên không đúng định dạng"));
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<Map<String, String>> handleUnexpected(Exception ex) {
+        if (ex instanceof org.springframework.web.ErrorResponse er) {
+            int code = er.getStatusCode().value();
+            String text = code == 404 ? "Không tìm thấy đường dẫn" : code == 405 ? "Phương thức không được hỗ trợ" : "Yêu cầu không hợp lệ";
+            return ResponseEntity.status(er.getStatusCode()).body(Map.of("error", text));
+        }
+        org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class).error("Lỗi không mong muốn", ex);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(Map.of("error", "Hệ thống đang bận, vui lòng thử lại sau"));
     }
 }

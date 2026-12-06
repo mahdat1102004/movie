@@ -7,6 +7,7 @@ import com.movie.booking_service.dto.BookingResponse;
 import com.movie.booking_service.dto.HoldSeatsRequest;
 import com.movie.booking_service.dto.SeatStatus;
 import com.movie.booking_service.dto.ShowtimeSeatMapResponse;
+import com.movie.booking_service.entity.BookingSeat;
 import com.movie.booking_service.entity.BookingStatus;
 import com.movie.booking_service.entity.TicketType;
 import com.movie.booking_service.exception.BadRequestException;
@@ -20,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -29,6 +31,11 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.movie.booking_service.TestConfig.NOW;
@@ -117,10 +124,10 @@ class BookingServiceApplicationTests {
                 List.of("A1", "B1", "A2", "D1"),
                 Map.of(TicketType.ADULT, 1, TicketType.STUDENT, 1, TicketType.SENIOR, 1, TicketType.COUPLE, 1)));
 
-        assertThat(b.seats()).extracting(BookingResponse.Seat::ticketType)
-                .containsExactly("ADULT", "STUDENT", "SENIOR", "COUPLE");
-        assertThat(b.seats()).extracting(BookingResponse.Seat::price)
-                .containsExactly(80000L, 90000L, 65000L, 180000L);
+        assertThat(b.seats().stream().collect(Collectors.toMap(BookingResponse.Seat::seatLabel,
+                s -> s.ticketType() + ":" + s.price())))
+                .containsExactlyInAnyOrderEntriesOf(Map.of("A1", "ADULT:80000", "B1", "STUDENT:90000",
+                        "A2", "SENIOR:65000", "D1", "COUPLE:180000"));
         assertThat(b.totalPrice()).isEqualTo(415000L);
     }
 
@@ -132,6 +139,156 @@ class BookingServiceApplicationTests {
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("B2");
         assertThat(statuses()).containsEntry("B1", SeatStatus.AVAILABLE);
+    }
+
+    int raceForSeat(String seatId, int players) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(players);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Boolean>> results = new ArrayList<>();
+        for (int i = 0; i < players; i++) {
+            String user = "racer-" + i;
+            results.add(pool.submit(() -> {
+                start.await();
+                try {
+                    bookingService.hold(user, user, new HoldSeatsRequest(SHOWTIME, List.of(seatId)));
+                    return true;
+                } catch (ConflictException | DataAccessException e) {
+                    return false;
+                }
+            }));
+        }
+        start.countDown();
+        int wins = 0;
+        for (Future<Boolean> f : results) if (f.get(30, TimeUnit.SECONDS)) wins++;
+        pool.shutdown();
+        return wins;
+    }
+
+    long activeHolds(String seatId) {
+        return bookingRepository.findAll().stream()
+                .flatMap(b -> b.getSeats().stream())
+                .filter(s -> BookingSeat.activeKey(SHOWTIME, seatId).equals(s.getActiveKey()))
+                .count();
+    }
+
+    @Test
+    void manyUsersRaceForSameSeat_onlyOneWins() throws Exception {
+        assertThat(raceForSeat("A1", 12)).isEqualTo(1);
+        assertThat(activeHolds("A1")).isEqualTo(1);
+        assertThat(statuses()).containsEntry("A1", SeatStatus.HELD);
+    }
+
+    @Test
+    void databaseStillBlocksDoubleBookingWhenRedisLosesTheHold() throws Exception {
+        locks.bypass = true;
+        bookingService.hold(ALICE, null, new HoldSeatsRequest(SHOWTIME, List.of("A1")));
+        assertThatThrownBy(() -> bookingService.hold(BOB, null, new HoldSeatsRequest(SHOWTIME, List.of("A2", "A1"))))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("A1");
+
+        assertThat(raceForSeat("B1", 8)).isEqualTo(1);
+        assertThat(activeHolds("B1")).isEqualTo(1);
+    }
+
+    @Test
+    void lastSeatTwoCustomers40msApart_onlyOnePaysAndGetsTicket() throws Exception {
+        List<String> others = statuses().keySet().stream().filter(id -> !id.equals("C3")).sorted().toList();
+        bookingService.hold("full-house", null, new HoldSeatsRequest(SHOWTIME, others.subList(0, 8)));
+        bookingService.hold("full-house-2", null, new HoldSeatsRequest(SHOWTIME, others.subList(8, others.size())));
+        assertThat(statuses().values().stream().filter(s -> s == SeatStatus.AVAILABLE)).hasSize(1);
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        Future<Object> a = pool.submit(() -> attempt(ALICE, 0));
+        Future<Object> b = pool.submit(() -> attempt(BOB, 40));
+        List<Object> outcomes = List.of(a.get(30, TimeUnit.SECONDS), b.get(30, TimeUnit.SECONDS));
+        pool.shutdown();
+
+        assertThat(outcomes).filteredOn(o -> o instanceof BookingResponse).hasSize(1);
+        assertThat(outcomes).filteredOn(o -> o instanceof String).singleElement().asString().contains("C3");
+        assertThat(bookingRepository.findAll().stream().filter(x -> x.getStatus() == BookingStatus.PAID)).hasSize(1);
+        assertThat(activeHolds("C3")).isEqualTo(1);
+        assertThat(statuses()).containsEntry("C3", SeatStatus.BOOKED);
+    }
+
+    Object attempt(String user, long delayMs) throws InterruptedException {
+        Thread.sleep(delayMs);
+        try {
+            BookingResponse held = bookingService.hold(user, user, new HoldSeatsRequest(SHOWTIME, List.of("C3")));
+            bookingService.startPayment(user, held.id());
+            return bookingService.confirmPayment(user, held.id(), user + "-pay");
+        } catch (ConflictException | DataAccessException e) {
+            return e.getMessage();
+        }
+    }
+
+    @Test
+    void multiSeatHoldIsAllOrNothing() {
+        bookingService.hold(ALICE, null, new HoldSeatsRequest(SHOWTIME, List.of("A3")));
+
+        assertThatThrownBy(() -> bookingService.hold(BOB, null, new HoldSeatsRequest(SHOWTIME, List.of("A1", "A2", "A3"))))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("A3");
+        assertThat(statuses()).containsEntry("A1", SeatStatus.AVAILABLE).containsEntry("A2", SeatStatus.AVAILABLE);
+    }
+
+    @Test
+    void paymentFlowShowsPayingSeatsAndIsIdempotent() {
+        BookingResponse b = bookingService.hold(ALICE, null, new HoldSeatsRequest(SHOWTIME, List.of("A1", "A2")));
+        clock.advance(Duration.ofMinutes(8));
+
+        BookingResponse paying = bookingService.startPayment(ALICE, b.id());
+        assertThat(paying.status()).isEqualTo(BookingStatus.PAYING);
+        assertThat(paying.secondsLeft()).isEqualTo(300);
+        assertThat(bookingService.startPayment(ALICE, b.id()).status()).isEqualTo(BookingStatus.PAYING);
+        assertThat(statuses()).containsEntry("A1", SeatStatus.PAYING).containsEntry("A3", SeatStatus.AVAILABLE);
+        assertThatThrownBy(() -> bookingService.hold(BOB, null, new HoldSeatsRequest(SHOWTIME, List.of("A2"))))
+                .isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> bookingService.confirmPayment(BOB, b.id(), null)).isInstanceOf(ForbiddenException.class);
+
+        clock.advance(Duration.ofMinutes(4));
+        BookingResponse paid = bookingService.confirmPayment(ALICE, b.id(), "MOMO-123");
+        assertThat(paid.status()).isEqualTo(BookingStatus.PAID);
+        assertThat(paid.paymentRef()).isEqualTo("MOMO-123");
+        assertThat(bookingService.confirmPayment(ALICE, b.id(), "MOMO-999").paymentRef()).isEqualTo("MOMO-123");
+        assertThat(statuses()).containsEntry("A1", SeatStatus.BOOKED).containsEntry("A2", SeatStatus.BOOKED);
+
+        clock.advance(Duration.ofHours(1));
+        assertThatThrownBy(() -> bookingService.hold(BOB, null, new HoldSeatsRequest(SHOWTIME, List.of("A2"))))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("đã được người khác đặt");
+    }
+
+    @Test
+    void unpaidBookingExpiresAndSeatsReturn() {
+        BookingResponse b = bookingService.hold(ALICE, null, new HoldSeatsRequest(SHOWTIME, List.of("A1")));
+        assertThatThrownBy(() -> bookingService.confirmPayment(ALICE, b.id(), null)).isInstanceOf(BadRequestException.class);
+        bookingService.startPayment(ALICE, b.id());
+
+        clock.advance(Duration.ofMinutes(11));
+        assertThatThrownBy(() -> bookingService.confirmPayment(ALICE, b.id(), null))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("hết hạn");
+        assertThat(bookingService.get(ALICE, b.id()).status()).isEqualTo(BookingStatus.EXPIRED);
+        assertThat(statuses()).containsEntry("A1", SeatStatus.AVAILABLE);
+        assertThat(bookingService.hold(BOB, null, new HoldSeatsRequest(SHOWTIME, List.of("A1"))).status())
+                .isEqualTo(BookingStatus.PENDING);
+    }
+
+    @Test
+    void expiredHoldDoesNotBlockNextCustomerBeforeCleanupJobRuns() {
+        bookingService.hold(ALICE, null, new HoldSeatsRequest(SHOWTIME, List.of("A1")));
+        clock.advance(Duration.ofMinutes(11));
+
+        assertThat(bookingService.hold(BOB, null, new HoldSeatsRequest(SHOWTIME, List.of("A1"))).status())
+                .isEqualTo(BookingStatus.PENDING);
+        assertThat(activeHolds("A1")).isEqualTo(1);
+    }
+
+    @Test
+    void confirmFailsWhenSeatHoldWasLost() {
+        BookingResponse b = bookingService.hold(ALICE, null, new HoldSeatsRequest(SHOWTIME, List.of("A1")));
+        bookingService.startPayment(ALICE, b.id());
+        locks.drop(SHOWTIME, "A1");
+
+        assertThatThrownBy(() -> bookingService.confirmPayment(ALICE, b.id(), null)).isInstanceOf(ConflictException.class);
+        assertThat(bookingService.get(ALICE, b.id()).status()).isEqualTo(BookingStatus.EXPIRED);
+        assertThat(activeHolds("A1")).isZero();
     }
 
     @Test

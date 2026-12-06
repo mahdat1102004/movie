@@ -20,6 +20,7 @@ import org.springframework.util.StringUtils;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -46,14 +47,14 @@ public class AdminBookingService {
         List<Booking> paid = bookings.stream().filter(b -> b.getStatus() == BookingStatus.PAID).toList();
         Map<BookingStatus, Long> byStatus = bookings.stream()
                 .collect(Collectors.groupingBy(Booking::getStatus, Collectors.counting()));
-        long previousRevenue = load(start.minusDays(days), start.minusDays(1)).stream()
-                .filter(b -> b.getStatus() == BookingStatus.PAID).mapToLong(Booking::getTotalPrice).sum();
+        long previousRevenue = bookingRepository.sumTotalPriceByStatusAndCreatedAtBetween(BookingStatus.PAID,
+                start.minusDays(days).atStartOfDay(), start.atStartOfDay());
 
         return new AdminStatsResponse(start, end,
                 paid.stream().mapToLong(Booking::getTotalPrice).sum(),
                 paid.stream().mapToLong(b -> b.getSeats().size()).sum(),
                 byStatus.getOrDefault(BookingStatus.PAID, 0L),
-                byStatus.getOrDefault(BookingStatus.PENDING, 0L),
+                byStatus.getOrDefault(BookingStatus.PENDING, 0L) + byStatus.getOrDefault(BookingStatus.PAYING, 0L),
                 byStatus.getOrDefault(BookingStatus.CANCELLED, 0L),
                 byStatus.getOrDefault(BookingStatus.EXPIRED, 0L),
                 paid.stream().map(Booking::getUserId).distinct().count(),
@@ -72,39 +73,37 @@ public class AdminBookingService {
         if (ChronoUnit.DAYS.between(start, end) + 1 > MAX_RANGE_DAYS) {
             throw new BadRequestException("Chỉ phân tích tối đa " + MAX_RANGE_DAYS + " ngày");
         }
-        List<Booking> paid = bookingRepository.findWithSeatsByStatusAndStartTimeBetween(
-                BookingStatus.PAID, start.atStartOfDay(), end.plusDays(1).atStartOfDay());
+        LocalDateTime since = start.atStartOfDay();
+        LocalDateTime until = end.plusDays(1).atStartOfDay();
 
-        List<AdminAnalyticsResponse.ShowtimeSales> showtimes = paid.stream()
-                .collect(Collectors.groupingBy(Booking::getShowtimeId, LinkedHashMap::new, Collectors.toList()))
-                .values().stream()
-                .map(list -> {
-                    Booking first = list.get(0);
-                    return new AdminAnalyticsResponse.ShowtimeSales(first.getShowtimeId(), first.getMovieId(),
-                            first.getMovieTitle(), first.getCinemaName(), first.getStartTime(),
-                            list.stream().mapToLong(b -> b.getSeats().size()).sum(),
-                            list.stream().mapToLong(Booking::getTotalPrice).sum(),
-                            list.size());
-                })
+        List<AdminAnalyticsResponse.ShowtimeSales> showtimes = bookingRepository
+                .sumByShowtime(BookingStatus.PAID, since, until).stream()
+                .map(r -> new AdminAnalyticsResponse.ShowtimeSales((String) r[0], (String) r[1], (String) r[2],
+                        (String) r[3], (LocalDateTime) r[4], ((Number) r[6]).longValue(),
+                        ((Number) r[7]).longValue(), ((Number) r[5]).longValue()))
                 .sorted(Comparator.comparing(AdminAnalyticsResponse.ShowtimeSales::startTime))
                 .toList();
 
-        Map<TicketType, List<BookingSeat>> byType = paid.stream().flatMap(b -> b.getSeats().stream())
-                .collect(Collectors.groupingBy(BookingSeat::effectiveTicketType));
+        Map<TicketType, long[]> byType = new EnumMap<>(TicketType.class);
+        bookingRepository.sumByTicketType(BookingStatus.PAID, since, until).forEach(r -> {
+            TicketType type = r[0] != null ? (TicketType) r[0] : TicketType.defaultFor((String) r[1]);
+            long[] acc = byType.computeIfAbsent(type, t -> new long[2]);
+            acc[0] += ((Number) r[2]).longValue();
+            acc[1] += ((Number) r[3]).longValue();
+        });
         List<AdminAnalyticsResponse.TicketMix> mix = Arrays.stream(TicketType.values())
                 .map(t -> new AdminAnalyticsResponse.TicketMix(t.name(), t.label(),
-                        byType.getOrDefault(t, List.of()).size(),
-                        byType.getOrDefault(t, List.of()).stream().mapToLong(BookingSeat::getPrice).sum()))
+                        byType.getOrDefault(t, new long[2])[0], byType.getOrDefault(t, new long[2])[1]))
                 .toList();
 
-        Map<String, Long> perUser = paid.stream()
-                .collect(Collectors.groupingBy(Booking::getUserId, Collectors.counting()));
-        long tickets = paid.stream().mapToLong(b -> b.getSeats().size()).sum();
-        long revenue = paid.stream().mapToLong(Booking::getTotalPrice).sum();
+        List<Long> perUser = bookingRepository.countPerUser(BookingStatus.PAID, since, until);
+        long bookings = perUser.stream().mapToLong(Long::longValue).sum();
+        long tickets = showtimes.stream().mapToLong(AdminAnalyticsResponse.ShowtimeSales::tickets).sum();
+        long revenue = showtimes.stream().mapToLong(AdminAnalyticsResponse.ShowtimeSales::revenue).sum();
         var customers = new AdminAnalyticsResponse.Customers(perUser.size(),
-                perUser.values().stream().filter(n -> n >= 2).count(), paid.size(),
-                paid.isEmpty() ? 0 : (double) tickets / paid.size(),
-                paid.isEmpty() ? 0 : revenue / paid.size());
+                perUser.stream().filter(n -> n >= 2).count(), bookings,
+                bookings == 0 ? 0 : (double) tickets / bookings,
+                bookings == 0 ? 0 : revenue / bookings);
 
         return new AdminAnalyticsResponse(start, end, showtimes, mix, customers);
     }
@@ -117,20 +116,13 @@ public class AdminBookingService {
         if (ChronoUnit.DAYS.between(start, end) + 1 > MAX_RANGE_DAYS) {
             throw new BadRequestException("Chỉ phân tích tối đa " + MAX_RANGE_DAYS + " ngày");
         }
-        List<Booking> paid = bookingRepository.findWithSeatsByStatusAndStartTimeBetween(
-                BookingStatus.PAID, start.atStartOfDay(), end.plusDays(1).atStartOfDay());
-        List<AdminBreakdownResponse.Row> rows = paid.stream()
-                .collect(Collectors.groupingBy(b -> List.of(YearMonth.from(b.getStartTime()).toString(),
-                        b.getMovieId(), b.getCinemaName()), Collectors.toList()))
-                .values().stream()
-                .map(list -> {
-                    Booking first = list.get(0);
-                    return new AdminBreakdownResponse.Row(YearMonth.from(first.getStartTime()).toString(),
-                            first.getMovieId(), first.getMovieTitle(), first.getCinemaName(),
-                            list.stream().mapToLong(b -> b.getSeats().size()).sum(),
-                            list.stream().mapToLong(Booking::getTotalPrice).sum(),
-                            list.size());
-                })
+        List<AdminBreakdownResponse.Row> rows = bookingRepository.sumByMonthMovieCinema(BookingStatus.PAID,
+                        start.atStartOfDay(), end.plusDays(1).atStartOfDay())
+                .stream()
+                .map(r -> new AdminBreakdownResponse.Row(
+                        YearMonth.of(((Number) r[0]).intValue(), ((Number) r[1]).intValue()).toString(),
+                        (String) r[2], (String) r[3], (String) r[4],
+                        ((Number) r[6]).longValue(), ((Number) r[7]).longValue(), ((Number) r[5]).longValue()))
                 .sorted(Comparator.comparing(AdminBreakdownResponse.Row::month)
                         .thenComparing(AdminBreakdownResponse.Row::movieTitle)
                         .thenComparing(AdminBreakdownResponse.Row::cinemaName))
@@ -147,8 +139,7 @@ public class AdminBookingService {
     }
 
     private List<Booking> load(LocalDate start, LocalDate end) {
-        return bookingRepository.findByCreatedAtGreaterThanEqualAndCreatedAtLessThan(
-                start.atStartOfDay(), end.plusDays(1).atStartOfDay());
+        return bookingRepository.findWithSeatsByCreatedAtBetween(start.atStartOfDay(), end.plusDays(1).atStartOfDay());
     }
 
     private List<AdminStatsResponse.DayPoint> revenueByDay(List<Booking> paid, LocalDate start, LocalDate end) {

@@ -1,9 +1,19 @@
 server:
   port: ${API_GATEWAY_PORT:8080}
+  compression:
+    enabled: true
+    mime-types: application/json
+    min-response-size: 2KB
 
 spring:
   application:
     name: api-gateway
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6381}
+      timeout: 500ms
 
   cloud:
     discovery:
@@ -72,11 +82,14 @@ management:
         include: health,info
   endpoint:
     health:
-      show-details: always
+      show-details: never
       probes:
         enabled: true
 
 app:
   gateway-secret: ${GATEWAY_SECRET}
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    trust-forwarded-for: ${TRUST_FORWARDED_FOR:false}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173}

@@ -199,6 +199,7 @@ export default function BookingPage() {
           <span><i className="seat seat-couple seat-available legend-couple"><Sofa size={12} /></i> Ghế đôi</span>
           <span><i className="seat seat-selected" /> Đang chọn</span>
           <span><i className="seat seat-held" /> Đang được giữ</span>
+          <span><i className="seat seat-paying" /> Đang thanh toán</span>
           <span><i className="seat seat-booked" /> Đã bán</span>
         </div>
       </section>

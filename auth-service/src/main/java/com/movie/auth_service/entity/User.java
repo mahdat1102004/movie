@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -35,6 +36,24 @@ public class User {
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
+
+    @Column(name = "full_name", length = 100)
+    private String fullName;
+
+    @Column(length = 15, unique = true)
+    private String phone;
+
+    @Column(name = "birth_date")
+    private LocalDate birthDate;
+
+    @Column(name = "favorite_cinema_id", length = 36)
+    private String favoriteCinemaId;
+
+    @Column(name = "failed_login_count", nullable = false, columnDefinition = "int default 0")
+    private int failedLoginCount;
+
+    @Column(name = "locked_until")
+    private LocalDateTime lockedUntil;
 
     @PrePersist
     public void prePersist() {
