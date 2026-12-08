@@ -61,8 +61,17 @@ public class RateLimitFilter implements GlobalFilter, Ordered {
                 rules.add(new Rule("hold-ip", 30, Duration.ofMinutes(1), false));
                 rules.add(new Rule("hold-user", 10, Duration.ofMinutes(1), true));
             }
+            case "/api/v1/payments/vnpay", "/api/v1/payments/checkout" -> {
+                rules.add(new Rule("pay-ip", 20, Duration.ofMinutes(1), false));
+                rules.add(new Rule("pay-user", 6, Duration.ofMinutes(1), true));
+            }
+            case "/api/v1/payments/mock/pay" -> rules.add(new Rule("mock-pay", 20, Duration.ofMinutes(1), false));
+            case "/api/v1/payments/sepay/return" -> rules.add(new Rule("pay-return", 30, Duration.ofMinutes(1), true));
+            case "/api/v1/payments/sepay/ipn", "/api/v1/payments/sepay/webhook" -> rules.add(new Rule("sepay-ipn", 120, Duration.ofMinutes(1), false));
             default -> {
-                if (path.startsWith("/api/v1/booking/")) {
+                if (path.startsWith("/api/v1/payments/admin/")) {
+                    rules.add(new Rule("payment-admin", 60, Duration.ofMinutes(1), true));
+                } else if (path.startsWith("/api/v1/booking/")) {
                     rules.add(new Rule("booking-user", 40, Duration.ofMinutes(1), true));
                 } else if (path.startsWith("/api/v1/catalog/")) {
                     rules.add(new Rule("catalog-write", 120, Duration.ofMinutes(1), true));

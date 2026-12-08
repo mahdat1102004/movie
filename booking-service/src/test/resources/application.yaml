@@ -10,9 +10,14 @@ spring:
     properties:
       hibernate:
         dialect: org.hibernate.dialect.H2Dialect
+  rabbitmq:
+    listener:
+      simple:
+        auto-startup: false
 
 app:
   gateway-secret: test-gateway-secret
+  internal-secret: test-internal-secret
   catalog-service-url: http://localhost:65535/api/v1/catalog
   booking:
     expiry-check-ms: 3600000

@@ -1,0 +1,96 @@
+server:
+  port: ${PAYMENT_SERVICE_PORT:8084}
+  error:
+    include-stacktrace: never
+    include-message: never
+    include-binding-errors: never
+
+spring:
+  application:
+    name: payment-service
+
+  datasource:
+    url: ${PAYMENT_DB_URL:jdbc:mysql://localhost:3307/payment_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Ho_Chi_Minh&characterEncoding=UTF-8}
+    username: ${PAYMENT_DB_USERNAME:root}
+    password: ${PAYMENT_DB_PASSWORD:1234}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 5
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: ${JPA_SHOW_SQL:false}
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
+          max-interval: 5s
+
+  jackson:
+    time-zone: Asia/Ho_Chi_Minh
+
+app:
+  gateway-secret: ${GATEWAY_SECRET}
+  internal-secret: ${INTERNAL_SECRET}
+  booking-service-url: ${BOOKING_INTERNAL_URL:http://localhost:8082/internal/bookings}
+  vnpay:
+    mode: ${VNPAY_MODE:auto}
+    tmn-code: ${VNPAY_TMN_CODE:}
+    hash-secret: ${VNPAY_HASH_SECRET:}
+    pay-url: ${VNPAY_PAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+    api-url: ${VNPAY_API_URL:https://sandbox.vnpayment.vn/merchant_webapi/api/transaction}
+    return-url: ${VNPAY_RETURN_URL:http://localhost:5173/payment/vnpay-return}
+    mock-page-url: ${VNPAY_MOCK_PAGE_URL:http://localhost:5173/payment/vnpay-mock}
+    mock-refund-fail: ${VNPAY_MOCK_REFUND_FAIL:false}
+    expire-minutes: ${VNPAY_EXPIRE_MINUTES:15}
+  sepay:
+    merchant-id: ${SEPAY_MERCHANT_ID:}
+    secret-key: ${SEPAY_SECRET_KEY:}
+    ipn-secret: ${SEPAY_IPN_SECRET:}
+    checkout-url: ${SEPAY_CHECKOUT_URL:https://pay-sandbox.sepay.vn/v1/checkout/init}
+    api-url: ${SEPAY_API_URL:https://pgapi-sandbox.sepay.vn/v1}
+    return-url: ${SEPAY_RETURN_URL:http://localhost:5173/payment/sepay-return}
+    payment-method: ${SEPAY_PAYMENT_METHOD:}
+    bank-account: ${SEPAY_BANK_ACCOUNT:}
+    bank-name: ${SEPAY_BANK_NAME:}
+    account-holder: ${SEPAY_ACCOUNT_HOLDER:}
+    api-token: ${SEPAY_API_TOKEN:}
+    webhook-secret: ${SEPAY_WEBHOOK_SECRET:}
+    user-api-url: ${SEPAY_USER_API_URL:https://userapi-sandbox.sepay.vn}
+    code-prefix: ${SEPAY_CODE_PREFIX:CT}
+  reconcile:
+    enabled: ${RECONCILE_ENABLED:true}
+    cron: ${RECONCILE_CRON:0 */5 * * * *}
+    min-age-minutes: ${RECONCILE_MIN_AGE_MINUTES:2}
+    expire-grace-minutes: ${RECONCILE_EXPIRE_GRACE_MINUTES:2}
+    stuck-minutes: ${RECONCILE_STUCK_MINUTES:10}
+    max-refund-attempts: ${RECONCILE_MAX_REFUND_ATTEMPTS:3}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+  health:
+    rabbit:
+      enabled: false

@@ -15,6 +15,15 @@ public class BookingCommands {
     private static final int ATTEMPTS = 3;
 
     private final BookingService bookingService;
+    private final PaymentResultHandler paymentResultHandler;
+
+    public BookingResponse cancel(String userId, String bookingId, String reason) {
+        BookingResponse response = bookingService.cancel(userId, bookingId, reason);
+        if (response.cancelledAt() != null && "PENDING".equals(response.refundStatus())) {
+            paymentResultHandler.customerCancelled(bookingId);
+        }
+        return response;
+    }
 
     public BookingResponse hold(String userId, String userName, HoldSeatsRequest request) {
         for (int attempt = 1; ; attempt++) {

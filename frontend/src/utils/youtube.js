@@ -16,5 +16,5 @@ export function youtubeId(url) {
 
 export function youtubeEmbed(url) {
   const id = youtubeId(url);
-  return id ? `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&modestbranding=1` : null;
+  return id ? `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&modestbranding=1&playsinline=1` : null;
 }

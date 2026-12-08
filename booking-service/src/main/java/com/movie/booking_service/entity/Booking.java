@@ -74,6 +74,24 @@ public class Booking {
     @Column(name = "payment_ref", length = 64)
     private String paymentRef;
 
+    @Column(name = "payment_txn_ref", length = 40)
+    private String paymentTxnRef;
+
+    @Column(name = "confirm_source", length = 20)
+    private String confirmSource;
+
+    @Column(name = "refund_status", length = 20)
+    private String refundStatus;
+
+    @Column(name = "refund_reason")
+    private String refundReason;
+
+    @Column(name = "refunded_at")
+    private LocalDateTime refundedAt;
+
+    @Column(name = "cancelled_at")
+    private LocalDateTime cancelledAt;
+
     @Version
     @Column(nullable = false, columnDefinition = "bigint default 0")
     @Builder.Default

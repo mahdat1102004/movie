@@ -2,7 +2,6 @@ package com.movie.booking_service.controller;
 
 import com.movie.booking_service.dto.BookingResponse;
 import com.movie.booking_service.dto.CancelBookingRequest;
-import com.movie.booking_service.dto.ConfirmPaymentRequest;
 import com.movie.booking_service.dto.HoldSeatsRequest;
 import com.movie.booking_service.dto.ShowtimeSeatMapResponse;
 import com.movie.booking_service.service.BookingCommands;
@@ -50,16 +49,10 @@ public class BookingController {
         return bookingService.startPayment(userId, bookingId);
     }
 
-    @PostMapping("/{bookingId}/payment/confirm")
-    public BookingResponse confirmPayment(@RequestHeader("X-User-Id") String userId, @PathVariable String bookingId,
-                                          @RequestBody(required = false) ConfirmPaymentRequest request) {
-        return bookingService.confirmPayment(userId, bookingId, request == null ? null : request.paymentRef());
-    }
-
     @PutMapping("/{bookingId}/cancel")
     public BookingResponse cancel(@RequestHeader("X-User-Id") String userId,
                                   @PathVariable String bookingId,
                                   @RequestBody(required = false) CancelBookingRequest request) {
-        return bookingService.cancel(userId, bookingId, request == null ? null : request.reason());
+        return bookingCommands.cancel(userId, bookingId, request == null ? null : request.reason());
     }
 }

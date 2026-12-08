@@ -1,24 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { CheckCircle2, CreditCard, Landmark, ShieldCheck, Wallet } from 'lucide-react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { QRCodeSVG } from 'qrcode.react';
+import { CheckCircle2, Clock3, Copy, CreditCard, Landmark, QrCode, RefreshCcw, ShieldCheck, Ticket } from 'lucide-react';
 import { bookingApi } from '../api/booking';
+import { paymentApi, redirectToGateway, ticketQrValue } from '../api/payment';
 import { errorMessage } from '../api/client';
 import Poster from '../components/Poster';
-import { SEAT_TYPE_LABEL, fullDate, money, timeOf } from '../utils/format';
-
-const METHODS = [
-  { code: 'MOMO', label: 'Ví MoMo', icon: Wallet },
-  { code: 'VNPAY', label: 'VNPay QR', icon: Landmark },
-  { code: 'CARD', label: 'Thẻ ngân hàng', icon: CreditCard },
-];
-
-const STATUS_TEXT = {
-  PENDING: 'Đang giữ ghế',
-  PAYING: 'Đang thanh toán',
-  PAID: 'Đã thanh toán',
-  CANCELLED: 'Đã hủy',
-  EXPIRED: 'Hết thời gian giữ ghế',
-};
+import { BOOKING_STATUS_TEXT as STATUS_TEXT, REFUND_TEXT, SEAT_TYPE_LABEL, fullDate, money, timeOf } from '../utils/format';
 
 function mmss(seconds) {
   const m = Math.floor(seconds / 60);
@@ -28,13 +16,16 @@ function mmss(seconds) {
 
 export default function CheckoutPage() {
   const { bookingId } = useParams();
+  const [search] = useSearchParams();
   const navigate = useNavigate();
   const [booking, setBooking] = useState(null);
   const [left, setLeft] = useState(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const [method, setMethod] = useState('MOMO');
+  const [transfer, setTransfer] = useState(null);
+  const [copied, setCopied] = useState('');
+  const lost = search.get('lost') === '1';
 
   const load = useCallback(
     () => bookingApi.get(bookingId).then((b) => {
@@ -67,28 +58,65 @@ export default function CheckoutPage() {
     return () => clearInterval(timer);
   }, [counting, load]);
 
-  const run = async (action) => {
+  useEffect(() => {
+    if (!paying) {
+      setTransfer(null);
+      return;
+    }
+    paymentApi.latest(bookingId).then((p) => setTransfer(p.transfer || null)).catch(() => null);
+  }, [paying, bookingId]);
+
+  const copy = (label, value) => {
+    navigator.clipboard?.writeText(String(value)).then(() => {
+      setCopied(label);
+      setTimeout(() => setCopied(''), 1500);
+    }).catch(() => null);
+  };
+
+  useEffect(() => {
+    if (!paying) return undefined;
+    const poll = setInterval(() => load().catch(() => null), 5000);
+    return () => clearInterval(poll);
+  }, [paying, load]);
+
+  const goToVnpay = async () => {
     if (busy) return;
     setBusy(true);
     setNotice('');
     try {
-      const b = await action();
+      const payment = await paymentApi.create(bookingId);
+      if (payment.transfer) {
+        setTransfer(payment.transfer);
+        await load();
+        setBusy(false);
+        return;
+      }
+      redirectToGateway(payment);
+    } catch (err) {
+      setNotice(errorMessage(err));
+      await load().catch(() => null);
+      setBusy(false);
+    }
+  };
+
+  const cancel = async () => {
+    if (busy) return;
+    setBusy(true);
+    setNotice('');
+    try {
+      const b = await bookingApi.cancel(bookingId);
       setBooking(b);
       setLeft(b.secondsLeft);
     } catch (err) {
       setNotice(errorMessage(err));
-      await load().catch(() => null);
     } finally {
       setBusy(false);
     }
   };
 
-  const cancel = () => run(() => bookingApi.cancel(bookingId));
-  const startPayment = () => run(() => bookingApi.startPayment(bookingId));
-  const confirmPayment = () => run(() => bookingApi.confirmPayment(bookingId, `${method}-${Date.now().toString(36).toUpperCase()}`));
-
   if (error) return <p className="alert error">{error}</p>;
   if (!booking) return <p className="muted">Đang tải...</p>;
+  const paid = booking.status === 'PAID';
 
   return (
     <div className="booking">
@@ -105,9 +133,10 @@ export default function CheckoutPage() {
       </aside>
 
       <section className="card">
-        <h1>{booking.status === 'PAID' ? 'Vé của bạn' : 'Xác nhận đặt vé'}</h1>
+        <h1>{paid ? 'Vé của bạn' : 'Xác nhận đặt vé'}</h1>
         <p>
           Trạng thái: <span className={`status status-${booking.status.toLowerCase()}`}>{STATUS_TEXT[booking.status]}</span>
+          {booking.refundStatus && <span className={`status refund-${booking.refundStatus.toLowerCase()}`}>{REFUND_TEXT[booking.refundStatus]}</span>}
         </p>
         {pending && (
           <p className="countdown">
@@ -116,17 +145,50 @@ export default function CheckoutPage() {
         )}
         {paying && (
           <p className="countdown">
-            Hoàn tất thanh toán trong <b>{mmss(left)}</b>. Trong lúc này người khác thấy ghế của bạn là "Đang thanh toán" và không chọn được.
+            {transfer ? 'Đang chờ nhận chuyển khoản' : 'Bạn đang thanh toán trên cổng thanh toán'}, còn <b>{mmss(left)}</b>. Trang này tự cập nhật khi có kết quả.
           </p>
+        )}
+        {paying && transfer && (
+          <div className="transfer-box">
+            <img className="transfer-qr" src={transfer.qrUrl} alt="Mã QR chuyển khoản" width={220} height={220} />
+            <div className="transfer-info">
+              <b><QrCode size={16} /> Quét mã bằng app ngân hàng</b>
+              <span>Hoặc chuyển khoản thủ công đúng thông tin dưới đây. Ghi đúng nội dung để vé được xác nhận tự động.</span>
+              <dl>
+                <dt>Ngân hàng</dt><dd>{transfer.bankName}</dd>
+                <dt>Số tài khoản</dt>
+                <dd>{transfer.accountNumber} <button type="button" className="link-btn" onClick={() => copy('acc', transfer.accountNumber)}><Copy size={13} /> {copied === 'acc' ? 'Đã chép' : 'Chép'}</button></dd>
+                {transfer.accountHolder && <><dt>Chủ tài khoản</dt><dd>{transfer.accountHolder}</dd></>}
+                <dt>Số tiền</dt><dd className="price">{money(transfer.amount)}</dd>
+                <dt>Nội dung</dt>
+                <dd><b>{transfer.content}</b> <button type="button" className="link-btn" onClick={() => copy('content', transfer.content)}><Copy size={13} /> {copied === 'content' ? 'Đã chép' : 'Chép'}</button></dd>
+              </dl>
+            </div>
+          </div>
+        )}
+        {paying && lost && (
+          <p className="alert info"><Clock3 size={16} /> Chưa nhận được kết quả từ cổng thanh toán. Nếu bạn đã trả tiền, hệ thống sẽ tự tra cứu và xác nhận vé trong tối đa 5 phút, email vé sẽ gửi tới bạn.</p>
         )}
         {notice && <p className="alert error">{notice}</p>}
         {booking.cancelReason && !counting && <p className="muted">{booking.cancelReason}</p>}
-        {booking.status === 'PAID' && (
+        {booking.refundStatus === 'PENDING' && (
+          <p className="alert info"><RefreshCcw size={16} /> Đơn đã được trừ tiền nhưng không xuất vé được, CineTicket đang hoàn {money(booking.totalPrice)} về tài khoản của bạn.</p>
+        )}
+        {paid && (
           <div className="pay-done">
             <CheckCircle2 size={28} />
             <div>
               <b>Đặt vé thành công</b>
               <span>Mã giao dịch {booking.paymentRef} · {timeOf(booking.paidAt)} {fullDate(booking.paidAt)}</span>
+            </div>
+          </div>
+        )}
+        {paid && booking.ticketCode && (
+          <div className="ticket-qr">
+            <div className="ticket-qr-code"><QRCodeSVG value={ticketQrValue(booking)} size={168} marginSize={1} /></div>
+            <div>
+              <b>{booking.ticketCode}</b>
+              <span>Đưa mã QR này cho nhân viên soát vé. Email vé kèm mã QR đã được gửi tới hộp thư của bạn.</span>
             </div>
           </div>
         )}
@@ -147,37 +209,33 @@ export default function CheckoutPage() {
         </table>
 
         <div className="actions">
-          {pending ? (
-            <>
-              <button className="btn" disabled={busy} onClick={startPayment}><CreditCard size={16} /> Thanh toán</button>
-              <button className="btn btn-ghost" disabled={busy} onClick={cancel}>Hủy giữ ghế</button>
-              <Link className="btn btn-ghost" to={`/booking/${booking.showtimeId}`}>Đổi ghế</Link>
-            </>
-          ) : paying ? (
+          {counting ? (
             <div className="pay-box">
-              <div className="pay-methods" role="radiogroup" aria-label="Phương thức thanh toán">
-                {METHODS.map((m) => (
-                  <button key={m.code} type="button" role="radio" aria-checked={method === m.code}
-                    className={`pay-method ${method === m.code ? 'on' : ''}`} onClick={() => setMethod(m.code)}>
-                    <m.icon size={18} /> {m.label}
-                  </button>
-                ))}
+              <div className="pay-gateway">
+                <span className="pay-gateway-mark"><Landmark size={22} /></span>
+                <div>
+                  <b>Thanh toán trực tuyến</b>
+                  <span>Chuyển khoản QR ngân hàng, thẻ ATM nội địa, thẻ quốc tế</span>
+                </div>
               </div>
-              <p className="muted small"><ShieldCheck size={14} /> Bản demo: không trừ tiền thật, bấm xác nhận để giả lập cổng thanh toán báo thành công.</p>
+              <p className="muted small"><ShieldCheck size={14} /> Bạn sẽ được chuyển sang cổng thanh toán. CineTicket không lưu thông tin thẻ của bạn.</p>
               <div className="actions">
-                <button className="btn" disabled={busy} onClick={confirmPayment}>{busy ? 'Đang xác nhận...' : `Xác nhận thanh toán ${money(booking.totalPrice)}`}</button>
-                <button className="btn btn-ghost" disabled={busy} onClick={cancel}>Hủy đơn</button>
+                <button className="btn" disabled={busy} onClick={goToVnpay}>
+                  <CreditCard size={16} /> {busy ? 'Đang xử lý...' : paying ? (transfer ? 'Lấy lại mã QR' : 'Tiếp tục thanh toán') : `Thanh toán ${money(booking.totalPrice)}`}
+                </button>
+                <button className="btn btn-ghost" disabled={busy} onClick={cancel}>{paying ? 'Hủy đơn' : 'Hủy giữ ghế'}</button>
+                {pending && <Link className="btn btn-ghost" to={`/booking/${booking.showtimeId}`}>Đổi ghế</Link>}
               </div>
             </div>
-          ) : booking.status === 'PAID' ? (
+          ) : paid ? (
             <>
-              <Link className="btn" to="/profile">Vé của tôi</Link>
+              <Link className="btn" to="/tickets"><Ticket size={16} /> Vé của tôi</Link>
               <Link className="btn btn-ghost" to={`/movies/${booking.movieId}`}>Về trang phim</Link>
             </>
           ) : (
             <>
               <button className="btn" onClick={() => navigate(`/booking/${booking.showtimeId}`)}>Chọn lại ghế</button>
-              <Link className="btn btn-ghost" to={`/movies/${booking.movieId}`}>Về trang phim</Link>
+              <Link className="btn btn-ghost" to="/tickets">Vé của tôi</Link>
             </>
           )}
         </div>

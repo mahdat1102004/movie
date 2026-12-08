@@ -55,7 +55,7 @@ export default function Navbar() {
             <NavLink to="/cinemas"><Building2 size={15} /> Rạp chiếu</NavLink>
           </div>
           <div className="nav-links">
-            {user && <NavLink to="/profile"><Ticket size={15} /> Vé của tôi</NavLink>}
+            {user && <NavLink to="/tickets"><Ticket size={15} /> Vé của tôi</NavLink>}
             {isAdmin && <NavLink to="/admin"><Settings size={15} /> Quản trị</NavLink>}
             {!user && <NavLink to="/register"><UserPlus size={15} /> Đăng ký thành viên</NavLink>}
           </div>

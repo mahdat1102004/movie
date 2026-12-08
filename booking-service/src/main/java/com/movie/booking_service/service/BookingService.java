@@ -11,6 +11,7 @@ import com.movie.booking_service.dto.ShowtimeSeatMapResponse;
 import com.movie.booking_service.entity.Booking;
 import com.movie.booking_service.entity.BookingSeat;
 import com.movie.booking_service.entity.BookingStatus;
+import com.movie.booking_service.entity.RefundStatus;
 import com.movie.booking_service.entity.TicketType;
 import com.movie.booking_service.exception.BadRequestException;
 import com.movie.booking_service.exception.ConflictException;
@@ -165,10 +166,19 @@ public class BookingService {
 
     @Transactional(noRollbackFor = ConflictException.class)
     public BookingResponse startPayment(String userId, String bookingId) {
+        return startPayment(userId, bookingId, null);
+    }
+
+    @Transactional(noRollbackFor = ConflictException.class)
+    public BookingResponse startPayment(String userId, String bookingId, String txnRef) {
         Booking booking = findOwned(userId, bookingId);
         expireIfOverdue(booking);
         LocalDateTime now = LocalDateTime.now(clock);
-        if (booking.getStatus() == BookingStatus.PAYING || booking.getStatus() == BookingStatus.PAID) {
+        if (booking.getStatus() == BookingStatus.PAID) {
+            return BookingResponse.from(booking, now);
+        }
+        if (booking.getStatus() == BookingStatus.PAYING) {
+            if (txnRef != null) booking.setPaymentTxnRef(txnRef);
             return BookingResponse.from(booking, now);
         }
         if (booking.getStatus() != BookingStatus.PENDING) {
@@ -182,6 +192,7 @@ public class BookingService {
         }
         booking.setStatus(BookingStatus.PAYING);
         booking.setExpiresAt(until);
+        if (txnRef != null) booking.setPaymentTxnRef(txnRef);
         log.info("Booking {} bắt đầu thanh toán, giữ ghế tới {}", bookingId, until);
         return BookingResponse.from(bookingRepository.saveAndFlush(booking), now);
     }
@@ -235,13 +246,16 @@ public class BookingService {
     public BookingResponse get(String userId, String bookingId) {
         Booking booking = findOwned(userId, bookingId);
         expireIfOverdue(booking);
-        return BookingResponse.from(booking, LocalDateTime.now(clock));
+        return BookingResponse.from(booking, LocalDateTime.now(clock), props.cancelCutoffMinutes());
     }
 
     @Transactional
     public BookingResponse cancel(String userId, String bookingId, String reason) {
         Booking booking = findOwned(userId, bookingId);
         expireIfOverdue(booking);
+        if (booking.getStatus() == BookingStatus.PAID) {
+            return cancelPaid(booking, reason);
+        }
         if (!booking.getStatus().holdsSeats()) {
             throw new BadRequestException("Chỉ hủy được đơn đang giữ ghế (trạng thái hiện tại: " + booking.getStatus() + ")");
         }
@@ -255,7 +269,140 @@ public class BookingService {
         List<Booking> bookings = bookingRepository.findByUserIdOrderByCreatedAtDesc(userId);
         bookings.forEach(this::expireIfOverdue);
         LocalDateTime now = LocalDateTime.now(clock);
-        return bookings.stream().map(b -> BookingResponse.from(b, now)).toList();
+        return bookings.stream().map(b -> BookingResponse.from(b, now, props.cancelCutoffMinutes())).toList();
+    }
+
+    private BookingResponse cancelPaid(Booking booking, String reason) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (booking.getStartTime() == null || !now.isBefore(booking.getStartTime().minusMinutes(props.cancelCutoffMinutes()))) {
+            throw new BadRequestException("Chỉ hủy được vé trước giờ chiếu ít nhất " + props.cancelCutoffMinutes() + " phút");
+        }
+        close(booking, BookingStatus.CANCELLED, reason == null || reason.isBlank() ? "Khách hủy vé" : reason.trim());
+        booking.setCancelledAt(now);
+        booking.setRefundStatus(RefundStatus.PENDING);
+        booking.setRefundReason("Khách hủy vé trước giờ chiếu");
+        log.info("Booking {} khách hủy vé đã thanh toán, chờ hoàn tiền txnRef={}", booking.getId(), booking.getPaymentTxnRef());
+        return BookingResponse.from(bookingRepository.saveAndFlush(booking), now, props.cancelCutoffMinutes());
+    }
+
+    @Transactional
+    public PaymentApplyResult applyPaymentSuccess(String bookingId, String txnRef, String transactionNo, String source) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("đơn đặt vé", bookingId));
+        LocalDateTime now = LocalDateTime.now(clock);
+        boolean sameTxn = txnRef != null && txnRef.equals(booking.getPaymentTxnRef());
+        if (booking.getPaidAt() != null) {
+            if (sameTxn || booking.getPaymentTxnRef() == null) {
+                return new PaymentApplyResult(booking.getStatus() == BookingStatus.PAID
+                        ? PaymentOutcome.ALREADY_CONFIRMED : PaymentOutcome.IGNORED, booking, null);
+            }
+            return needsRefund(booking, txnRef, "Đơn đã được thanh toán bằng giao dịch khác");
+        }
+        if (RefundStatus.PENDING.equals(booking.getRefundStatus()) && sameTxn) {
+            return new PaymentApplyResult(PaymentOutcome.IGNORED, booking, null);
+        }
+        if (booking.getStartTime() != null && !booking.getStartTime().isAfter(now)) {
+            if (booking.getStatus().holdsSeats()) close(booking, BookingStatus.EXPIRED, "Suất chiếu đã bắt đầu");
+            return needsRefund(booking, txnRef, "Tiền về sau khi suất chiếu đã bắt đầu");
+        }
+        if (booking.getStatus().holdsSeats()) {
+            markPaid(booking, txnRef, transactionNo, source, now);
+            return new PaymentApplyResult(PaymentOutcome.CONFIRMED, booking, null);
+        }
+        if (booking.getStatus() == BookingStatus.EXPIRED) {
+            String takenBy = seatsTakenBy(booking);
+            if (takenBy != null) {
+                return needsRefund(booking, txnRef, "Hết giờ giữ ghế, ghế " + takenBy + " đã có người khác đặt");
+            }
+            booking.getSeats().forEach(seat -> seat.setActiveKey(BookingSeat.activeKey(booking.getShowtimeId(), seat.getSeatId())));
+            markPaid(booking, txnRef, transactionNo, source, now);
+            log.info("Booking {} đã hết giờ giữ ghế nhưng ghế còn trống, nhận lại ghế sau khi VNPay báo đã trả txnRef={}", bookingId, txnRef);
+            return new PaymentApplyResult(PaymentOutcome.CONFIRMED, booking, null);
+        }
+        return needsRefund(booking, txnRef, "Đơn đã bị hủy trước khi tiền về");
+    }
+
+    @Transactional
+    public Booking manualConfirm(String bookingId, String txnRef, String actor) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("đơn đặt vé", bookingId));
+        if (booking.getStatus() == BookingStatus.PAID) return booking;
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (booking.getStartTime() != null && !booking.getStartTime().isAfter(now)) {
+            throw new BadRequestException("Suất chiếu đã bắt đầu, không xác nhận vé được nữa");
+        }
+        if (!booking.getStatus().holdsSeats()) {
+            String takenBy = seatsTakenBy(booking);
+            if (takenBy != null) throw new ConflictException("Ghế " + takenBy + " đã có người khác đặt, chỉ có thể hoàn tiền");
+            booking.getSeats().forEach(seat -> seat.setActiveKey(BookingSeat.activeKey(booking.getShowtimeId(), seat.getSeatId())));
+        }
+        booking.setRefundStatus(null);
+        booking.setRefundReason(null);
+        booking.setCancelledAt(null);
+        markPaid(booking, txnRef, null, "MANUAL:" + actor, now);
+        log.info("Booking {} được {} xác nhận vé thủ công txnRef={}", bookingId, actor, txnRef);
+        return bookingRepository.saveAndFlush(booking);
+    }
+
+    @Transactional
+    public Booking applyPaymentFailure(String bookingId, String txnRef, String reason) {
+        Booking booking = bookingRepository.findById(bookingId).orElse(null);
+        if (booking == null) return null;
+        boolean sameTxn = booking.getPaymentTxnRef() == null || booking.getPaymentTxnRef().equals(txnRef);
+        if (booking.getStatus().holdsSeats() && sameTxn) {
+            close(booking, BookingStatus.CANCELLED, "Thanh toán không thành công" + (reason == null ? "" : ": " + reason));
+            log.info("Booking {} hủy do thanh toán thất bại txnRef={}, đã nhả ghế", bookingId, txnRef);
+        }
+        return booking;
+    }
+
+    @Transactional
+    public Booking applyRefunded(String bookingId, String txnRef) {
+        Booking booking = bookingRepository.findById(bookingId).orElse(null);
+        if (booking == null) return null;
+        booking.setRefundStatus(RefundStatus.DONE);
+        booking.setRefundedAt(LocalDateTime.now(clock));
+        if (booking.getStatus().holdsSeats()) close(booking, BookingStatus.CANCELLED, "Đã hoàn tiền");
+        log.info("Booking {} đã được hoàn tiền txnRef={}", bookingId, txnRef);
+        return booking;
+    }
+
+    @Transactional(readOnly = true)
+    public Booking find(String bookingId) {
+        return bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("đơn đặt vé", bookingId));
+    }
+
+    private PaymentApplyResult needsRefund(Booking booking, String txnRef, String reason) {
+        booking.setRefundStatus(RefundStatus.PENDING);
+        booking.setRefundReason(reason);
+        log.warn("Booking {} khách đã trả tiền nhưng không giữ được ghế ({}), yêu cầu hoàn tiền txnRef={}", booking.getId(), reason, txnRef);
+        return new PaymentApplyResult(PaymentOutcome.NEEDS_REFUND, booking, reason);
+    }
+
+    private String seatsTakenBy(Booking booking) {
+        List<String> keys = booking.seatIds().stream().map(id -> BookingSeat.activeKey(booking.getShowtimeId(), id)).toList();
+        return bookingRepository.findActiveSeats(keys).stream()
+                .filter(seat -> !seat.getBooking().getId().equals(booking.getId()))
+                .map(BookingSeat::getSeatLabel)
+                .findFirst().orElse(null);
+    }
+
+    private void markPaid(Booking booking, String txnRef, String transactionNo, String source, LocalDateTime now) {
+        booking.setStatus(BookingStatus.PAID);
+        booking.setPaidAt(now);
+        booking.setPaymentTxnRef(txnRef);
+        booking.setPaymentRef(transactionNo == null || transactionNo.isBlank() ? txnRef
+                : transactionNo.chars().allMatch(Character::isDigit) ? "VNPAY-" + transactionNo : transactionNo);
+        booking.setConfirmSource(source);
+        booking.setExpiresAt(null);
+        booking.setCancelReason(null);
+        seatLockService.release(booking.getShowtimeId(), booking.seatIds(), booking.getId());
+    }
+
+    public enum PaymentOutcome { CONFIRMED, ALREADY_CONFIRMED, NEEDS_REFUND, IGNORED }
+
+    public record PaymentApplyResult(PaymentOutcome outcome, Booking booking, String reason) {
     }
 
     @Transactional

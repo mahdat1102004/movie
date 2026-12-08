@@ -511,21 +511,106 @@ main.container > .alert:first-child, main.container > p.muted:first-child { marg
 }
 
 .trailer-link { background: none; border: none; cursor: pointer; font: inherit; padding: 0; }
-.trailer-modal { position: fixed; inset: 0; z-index: 1000; background: rgba(4, 8, 20, 0.86); display: grid; place-items: center; padding: 20px; animation: fade-in 0.18s ease; }
-.trailer-box { width: min(960px, 100%); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); }
-.trailer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; }
-.trailer-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trailer-head button { background: none; border: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; padding: 4px; }
-.trailer-head button:hover { color: var(--primary); }
+.trailer-modal { position: fixed; inset: 0; z-index: 1000; background: rgba(4, 8, 20, 0.88); backdrop-filter: blur(6px); display: grid; place-items: center; padding: 20px; animation: fade-in 0.2s ease; }
+.trailer-box { width: min(1040px, 100%, calc((100dvh - 120px) * 16 / 9)); background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.65); animation: trailer-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.trailer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--border); }
+.trailer-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.trailer-title svg { color: var(--primary); flex: none; }
+.trailer-title b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trailer-tools { display: flex; align-items: center; gap: 4px; flex: none; }
+.trailer-tools a, .trailer-tools button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border-radius: 8px; background: none; border: none; color: var(--muted); cursor: pointer; font: inherit; font-size: 0.88rem; text-decoration: none; }
+.trailer-tools a:hover, .trailer-tools button:hover, .trailer-tools button:focus-visible { color: var(--primary); background: rgba(255, 255, 255, 0.06); outline: none; }
 .trailer-frame { position: relative; aspect-ratio: 16 / 9; background: #000; }
 .trailer-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.trailer-loading { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--muted); font-size: 0.9rem; }
+button.trailer-link { background: none; border: none; padding: 0; font: inherit; font-size: 0.88rem; cursor: pointer; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes trailer-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } to { opacity: 1; transform: none; } }
 @media (max-width: 560px) {
   .trailer-modal { padding: 0; }
-  .trailer-box { border-radius: 0; border-left: none; border-right: none; }
+  .trailer-box { width: 100%; border-radius: 0; border-left: none; border-right: none; }
+  .trailer-tools span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trailer-modal, .trailer-box { animation: none; }
 }
 @media (max-width: 900px) {
   .auth-page { grid-template-columns: 1fr; max-width: 620px; margin: 28px auto; }
   .auth-side { min-height: 0; padding: 28px 30px; }
   .auth-side .logo-mark { display: none; }
 }
+
+.refund-pending { background: rgba(59, 130, 246, 0.18); color: #93c5fd; margin-left: 8px; display: inline-flex; align-items: center; gap: 4px; }
+.refund-done { background: rgba(34, 197, 94, 0.16); color: #86efac; margin-left: 8px; display: inline-flex; align-items: center; gap: 4px; }
+.alert.info svg { vertical-align: -3px; margin-right: 4px; }
+.pay-gateway { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--primary); background: rgba(243, 234, 40, 0.07); }
+.pay-gateway b { display: block; }
+.pay-gateway span:not(.pay-gateway-mark) { color: var(--muted); font-size: 0.85rem; }
+.pay-gateway-mark { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--primary); color: var(--on-primary); }
+.ticket-qr { display: flex; align-items: center; gap: 16px; padding: 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); margin: 12px 0; }
+.ticket-qr-code { background: #fff; padding: 8px; border-radius: 10px; line-height: 0; flex: none; }
+.ticket-qr b { display: block; font-size: 1.1rem; letter-spacing: 0.06em; color: var(--primary); }
+.ticket-qr span { color: var(--muted); font-size: 0.88rem; }
+.result-card { max-width: 560px; margin: 32px auto; text-align: center; display: grid; justify-items: center; gap: 6px; }
+.result-card h1 { margin: 8px 0 0; font-size: 1.7rem; }
+.result-card .good { color: var(--success); }
+.result-card .bad { color: var(--error); }
+.result-card .warn { color: #fbbf24; }
+.actions.center { justify-content: center; }
+.spin { animation: page-spin 1s linear infinite; color: var(--primary); }
+.mock-gateway { max-width: 620px; margin: 24px auto; display: grid; gap: 16px; }
+.mock-gateway-head { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; background: rgba(168, 85, 247, 0.16); color: #e9d5ff; }
+.mock-gateway-head b { display: block; }
+.mock-gateway-head span { font-size: 0.85rem; opacity: 0.85; }
+.mock-outcomes { display: grid; gap: 10px; }
+.mock-outcomes .btn { width: 100%; justify-content: center; }
+.mock-outcomes p { margin: 4px 2px 0; }
+.price { color: var(--primary); }
+.my-tickets .section-head h1 { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.my-tickets .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.my-tickets .tabs button { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
+.my-tickets .tabs button.active { background: var(--purple-grad); border-color: transparent; color: #fff; }
+.tab-count { min-width: 22px; padding: 0 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); font-size: 0.78rem; text-align: center; }
+.ticket-list { display: grid; gap: 14px; }
+.ticket-card { display: grid; grid-template-columns: 92px 1fr auto; gap: 18px; align-items: start; padding: 16px; position: relative; }
+.ticket-card.paid { border-left: 4px solid var(--primary); }
+.ticket-card.cancelled, .ticket-card.expired { opacity: 0.85; }
+.ticket-poster { display: block; border-radius: 8px; overflow: hidden; }
+.ticket-info h3 { margin: 0 0 6px; font-family: var(--font-display); font-weight: 400; text-transform: uppercase; font-size: 1.25rem; }
+.ticket-info p { margin: 4px 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ticket-info p svg { color: var(--muted); flex: none; }
+.ticket-meta { gap: 8px !important; margin-top: 8px !important; }
+.ticket-meta .price { margin-left: auto; font-size: 1.05rem; }
+.ticket-info .actions { margin-top: 10px; }
+.ticket-qr-mini { display: grid; justify-items: center; gap: 6px; padding: 10px; border-radius: 12px; border: 1px dashed var(--border); background: transparent; color: var(--muted); cursor: zoom-in; font: inherit; font-size: 0.72rem; }
+.ticket-qr-mini svg:first-child { background: #fff; padding: 6px; border-radius: 8px; width: 96px; height: 96px; box-sizing: content-box; }
+.ticket-qr-mini span { display: inline-flex; align-items: center; gap: 4px; }
+.empty-tickets { display: grid; justify-items: center; gap: 10px; padding: 40px 20px; color: var(--muted); text-align: center; }
+.modal-back { position: fixed; inset: 0; z-index: 1000; background: rgba(4, 8, 20, 0.82); display: grid; place-items: center; padding: 20px; animation: fade-in 0.18s ease; }
+.modal-box { position: relative; width: min(480px, 100%); background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 24px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); }
+.modal-box h2 { margin: 0 0 8px; padding-right: 32px; }
+.modal-close { position: absolute; top: 14px; right: 14px; background: none; border: none; color: var(--muted); cursor: pointer; padding: 4px; display: grid; place-items: center; }
+.modal-close:hover { color: var(--primary); }
+.modal-box .field { display: block; margin: 12px 0 16px; }
+.modal-box .field span { display: block; margin-bottom: 6px; color: var(--muted); font-size: 0.88rem; }
+.modal-box .field input { width: 100%; }
+.qr-modal { text-align: center; }
+.qr-big { display: inline-block; background: #fff; padding: 14px; border-radius: 14px; line-height: 0; margin: 12px 0; }
+.qr-code-text { display: block; letter-spacing: 0.1em; color: var(--primary); font-size: 1.15rem; }
+@media (max-width: 640px) {
+  .ticket-card { grid-template-columns: 70px 1fr; gap: 12px; }
+  .ticket-qr-mini { grid-column: 1 / -1; grid-template-columns: auto 1fr; justify-items: start; align-items: center; cursor: pointer; }
+  .ticket-qr { flex-direction: column; text-align: center; }
+  .pay-gateway { align-items: flex-start; }
+}
+
+.transfer-box { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; margin: 16px 0; padding: 16px; border: 1px solid var(--border, #2c2f4a); border-radius: 12px; background: rgba(255, 255, 255, 0.03); }
+.transfer-qr { background: #fff; border-radius: 10px; padding: 6px; width: 220px; height: 220px; object-fit: contain; }
+.transfer-info { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 6px; }
+.transfer-info b { display: inline-flex; align-items: center; gap: 6px; }
+.transfer-info > span { color: var(--muted, #a3a6c2); font-size: 0.9rem; }
+.transfer-info dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 8px 0 0; }
+.transfer-info dt { color: var(--muted, #a3a6c2); }
+.transfer-info dd { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; word-break: break-all; }
+.link-btn { background: none; border: none; color: var(--accent, #f3ea28); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-size: 0.85rem; padding: 0; }
+@media (max-width: 600px) { .transfer-box { justify-content: center; } .transfer-qr { width: 200px; height: 200px; } }

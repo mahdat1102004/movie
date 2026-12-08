@@ -67,3 +67,16 @@ export const SEAT_TYPE_LABEL = {
   VIP: 'VIP',
   COUPLE: 'Ghế đôi',
 };
+
+export const BOOKING_STATUS_TEXT = {
+  PENDING: 'Đang giữ ghế',
+  PAYING: 'Đang thanh toán',
+  PAID: 'Đã thanh toán',
+  CANCELLED: 'Đã hủy',
+  EXPIRED: 'Hết thời gian giữ ghế',
+};
+
+export const REFUND_TEXT = {
+  PENDING: 'Đang hoàn tiền',
+  DONE: 'Đã hoàn tiền',
+};

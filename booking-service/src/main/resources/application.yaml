@@ -29,14 +29,32 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
 
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
+          max-interval: 5s
+
   jackson:
     time-zone: Asia/Ho_Chi_Minh
 
 app:
   gateway-secret: ${GATEWAY_SECRET}
+  internal-secret: ${INTERNAL_SECRET}
   catalog-service-url: ${CATALOG_SERVICE_URL:http://localhost:8081/api/v1/catalog}
   booking:
     hold-minutes: ${SEAT_HOLD_MINUTES:10}
+    payment-minutes: ${PAYMENT_HOLD_MINUTES:15}
+    cancel-cutoff-minutes: ${CANCEL_CUTOFF_MINUTES:30}
     cutoff-minutes: ${BOOKING_CUTOFF_MINUTES:15}
     max-seats: ${MAX_SEATS_PER_BOOKING:8}
     vip-surcharge: ${VIP_SURCHARGE:20000}

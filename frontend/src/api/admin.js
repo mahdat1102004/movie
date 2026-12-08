@@ -37,6 +37,15 @@ export const adminApi = {
   renameRoom: (id, name) => api.patch(`/catalog/rooms/${id}`, { name }).then(data),
   deleteRoom: (id) => api.delete(`/catalog/rooms/${id}`).then(data),
 
+  incidents: (params) => api.get('/payments/admin/incidents', { params }).then(data),
+  incidentOpenCount: () => api.get('/payments/admin/incidents/open-count').then(data),
+  incident: (id) => api.get(`/payments/admin/incidents/${id}`).then(data),
+  incidentAction: (id, action, note) => api.post(`/payments/admin/incidents/${id}/actions`, { action, note }).then(data),
+  reconcileRuns: (params) => api.get('/payments/admin/reconcile-runs', { params }).then(data),
+  reconcileRun: (id) => api.get(`/payments/admin/reconcile-runs/${id}`).then(data),
+  runReconcile: () => api.post('/payments/admin/reconcile-runs').then(data),
+  payments: (params) => api.get('/payments/admin/payments', { params }).then(data),
+
   showtimes: (params) => api.get('/catalog/admin/showtimes', { params }).then(data),
   createShowtime: (body) => api.post('/catalog/showtimes', body).then(data),
   cancelShowtime: (id) => api.patch(`/catalog/showtimes/${id}/cancel`).then(data),

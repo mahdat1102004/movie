@@ -1,6 +1,8 @@
 package com.movie.booking_service;
 
 import com.movie.booking_service.lock.SeatLockService;
+import com.movie.booking_service.messaging.BookingEvent;
+import com.movie.booking_service.messaging.BookingEventPublisher;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
@@ -24,6 +26,25 @@ public class TestConfig {
     @Primary
     public InMemorySeatLockService inMemorySeatLockService(MutableClock clock) {
         return new InMemorySeatLockService(clock);
+    }
+
+    @Bean
+    @Primary
+    public RecordingPublisher recordingPublisher() {
+        return new RecordingPublisher();
+    }
+
+    public static class RecordingPublisher extends BookingEventPublisher {
+        public final List<BookingEvent> events = Collections.synchronizedList(new ArrayList<>());
+
+        RecordingPublisher() {
+            super(null);
+        }
+
+        @Override
+        public void publish(BookingEvent event) {
+            events.add(event);
+        }
     }
 
     public static class MutableClock extends Clock {

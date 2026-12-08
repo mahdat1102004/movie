@@ -1,0 +1,25 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:payment_test;MODE=MySQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+  rabbitmq:
+    listener:
+      simple:
+        auto-startup: false
+
+app:
+  gateway-secret: test-gateway-secret
+  internal-secret: test-internal-secret
+  booking-service-url: http://localhost:65535/internal/bookings
+  vnpay:
+    mode: mock
+  reconcile:
+    enabled: false

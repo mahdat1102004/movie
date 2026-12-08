@@ -104,7 +104,8 @@ public class AuthenticationFilter extends AbstractGatewayFilterFactory<Authentic
             return false;
         }
 
-        if (path.startsWith("/api/v1/catalog/admin") || path.startsWith("/api/v1/booking/admin")) {
+        if (path.startsWith("/api/v1/catalog/admin") || path.startsWith("/api/v1/booking/admin")
+                || path.startsWith("/api/v1/payments/admin")) {
             return true;
         }
 
