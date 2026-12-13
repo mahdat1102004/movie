@@ -1,2 +1,6 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Script chạy trên Linux (host deploy, CI runner) — luôn giữ line ending LF.
+*.sh text eol=lf
+mvnw text eol=lf
+Dockerfile text eol=lf
+*.yml text
+*.yaml text
