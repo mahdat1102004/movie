@@ -7,20 +7,25 @@
 | Ngày | Nội dung | Trạng thái |
 |---|---|---|
 | 1 | Hạ tầng Docker + MySQL, `api-gateway`, `auth-service`, frontend đăng nhập/đăng ký | ✅ |
-| 2 | `catalog-service` (phim, rạp, phòng, ghế, suất chiếu), trang phim + lịch chiếu | ⬜ |
+| 2 | `catalog-service` (phim, rạp, phòng, ghế, suất chiếu), trang phim + lịch chiếu | ✅ |
 | 3 | `booking-service` + Redis giữ ghế, trang chọn ghế | ⬜ |
 | 4 | `payment-service`, `notification-service` + RabbitMQ, thanh toán, vé của tôi | ⬜ |
 | 5 | Trang quản trị, kiểm thử | ⬜ |
 | 6 | Deploy | ⬜ |
 | 7 | Báo cáo, slide, video demo | ⬜ |
 
-## Kiến trúc hiện tại (Ngày 1)
+## Kiến trúc hiện tại (Ngày 2)
 
 ```
-Trình duyệt (React :5173) ──► api-gateway :8080 ──► auth-service :8083 ──► MySQL (auth_db)
-                              (kiểm JWT, CORS,
+                                                  ┌─► auth-service    :8083 ──► MySQL (auth_db)
+Trình duyệt (React :5173) ──► api-gateway :8080 ──┤
+                              (kiểm JWT, CORS,    └─► catalog-service :8081 ──► MySQL (catalog_db)
                                giới hạn request)
 ```
+
+Lần chạy đầu, `catalog-service` tự tạo dữ liệu mẫu: 9 phim (6 đang chiếu, 3 sắp chiếu), 3 rạp,
+mỗi rạp 2 phòng kèm sơ đồ ghế, và lịch chiếu 7 ngày tới. Khi lịch chiếu cũ hết hạn, khởi động lại
+service sẽ tạo lịch mới. Tắt bằng `SEED_DATA=false` trong `.env`.
 
 ## Chạy
 
@@ -34,7 +39,9 @@ cd frontend && npm install && npm run dev   # mở http://localhost:5173
 
 Kiểm tra: http://localhost:8080/actuator/health trả về `UP`.
 
-## API Ngày 1 (qua gateway)
+## API (qua gateway)
+
+### Ngày 1: auth
 
 | Method | Đường dẫn | Mô tả |
 |---|---|---|
@@ -44,3 +51,32 @@ Kiểm tra: http://localhost:8080/actuator/health trả về `UP`.
 | GET | `/api/v1/auth/me` | Thông tin tài khoản (cần token) |
 | POST | `/api/v1/auth/logout` | Thu hồi refresh token |
 | POST | `/api/v1/auth/change-password` | Đổi mật khẩu |
+
+### Ngày 2: catalog
+
+GET công khai; POST/PUT/PATCH/DELETE cần token tài khoản `ADMIN`.
+
+| Method | Đường dẫn | Mô tả |
+|---|---|---|
+| GET | `/api/v1/catalog/movies?status=NOW_SHOWING&keyword=&page=0&size=12` | Danh sách phim (phân trang) |
+| GET | `/api/v1/catalog/movies/{id}` | Chi tiết phim |
+| POST/PUT/DELETE | `/api/v1/catalog/movies[/{id}]` | Thêm, sửa, xóa phim |
+| GET | `/api/v1/catalog/cinemas?city=` | Danh sách rạp |
+| POST/PUT/DELETE | `/api/v1/catalog/cinemas[/{id}]` | Thêm, sửa, ngừng hoạt động rạp |
+| GET | `/api/v1/catalog/rooms/cinema/{cinemaId}` | Phòng của rạp |
+| GET | `/api/v1/catalog/rooms/{id}/seats` | Sơ đồ ghế |
+| POST | `/api/v1/catalog/rooms` | Tạo phòng, tự sinh ghế `{cinemaId, name, rowCount, columnCount, vipRows}` |
+| GET | `/api/v1/catalog/showtimes/movie/{movieId}?date=yyyy-MM-dd&city=` | Suất chiếu của phim theo ngày |
+| GET | `/api/v1/catalog/showtimes/movie/{movieId}/dates` | Các ngày phim có suất |
+| GET | `/api/v1/catalog/showtimes/{id}` | Chi tiết suất chiếu |
+| POST | `/api/v1/catalog/showtimes` | Tạo suất `{movieId, roomId, startTime, basePrice}`, chặn trùng giờ trong phòng |
+| PATCH | `/api/v1/catalog/showtimes/{id}/cancel` | Hủy suất chiếu |
+
+Giờ kết thúc suất = giờ bắt đầu + thời lượng phim + 15 phút dọn phòng.
+
+## Kiểm thử
+
+```bash
+cd catalog-service && mvn test    # 7 test, dùng H2 nên không cần MySQL
+cd frontend && npm run lint && npm run build
+```

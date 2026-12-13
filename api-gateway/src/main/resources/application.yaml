@@ -22,7 +22,22 @@ spring:
           predicates:
             - Path=/api/v1/auth/**
 
-        # Các route catalog/booking/payment/notification sẽ thêm dần theo từng ngày
+        # Ngày 2: catalog-service — xem (GET) công khai, ghi (POST/PUT/PATCH/DELETE) cần JWT ADMIN
+        - id: catalog-service-public-get
+          uri: ${CATALOG_SERVICE_URI:http://host.docker.internal:8081}
+          predicates:
+            - Path=/api/v1/catalog/movies/**,/api/v1/catalog/cinemas/**,/api/v1/catalog/rooms/**,/api/v1/catalog/showtimes/**
+            - Method=GET
+
+        - id: catalog-service-protected-write
+          uri: ${CATALOG_SERVICE_URI:http://host.docker.internal:8081}
+          predicates:
+            - Path=/api/v1/catalog/**
+            - Method=POST,PUT,PATCH,DELETE
+          filters:
+            - AuthenticationFilter
+
+        # Các route booking/payment/notification sẽ thêm dần theo từng ngày
 
   movie:
     jwt:

@@ -1,0 +1,186 @@
+package com.movie.catalog_service;
+
+import com.movie.catalog_service.config.DataSeeder;
+import com.movie.catalog_service.dto.request.CinemaRequest;
+import com.movie.catalog_service.dto.request.MovieRequest;
+import com.movie.catalog_service.dto.request.RoomRequest;
+import com.movie.catalog_service.dto.request.ShowtimeRequest;
+import com.movie.catalog_service.dto.response.MovieResponse;
+import com.movie.catalog_service.dto.response.RoomResponse;
+import com.movie.catalog_service.entity.MovieStatus;
+import com.movie.catalog_service.entity.SeatType;
+import com.movie.catalog_service.entity.Showtime;
+import com.movie.catalog_service.exception.BadRequestException;
+import com.movie.catalog_service.repository.*;
+import com.movie.catalog_service.service.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.List;
+
+import static com.movie.catalog_service.TestClockConfig.NOW;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestClockConfig.class)
+class CatalogServiceApplicationTests {
+
+    @Autowired MovieService movieService;
+    @Autowired CinemaService cinemaService;
+    @Autowired RoomService roomService;
+    @Autowired ShowtimeService showtimeService;
+    @Autowired ShowtimeRepository showtimeRepository;
+    @Autowired SeatRepository seatRepository;
+    @Autowired RoomRepository roomRepository;
+    @Autowired CinemaRepository cinemaRepository;
+    @Autowired MovieRepository movieRepository;
+    @Autowired Clock clock;
+    @Autowired MockMvc mockMvc;
+
+    MovieResponse movie;     // 120 phút
+    RoomResponse room;
+
+    @BeforeEach
+    void setUp() {
+        showtimeRepository.deleteAll();
+        roomRepository.deleteAll();
+        cinemaRepository.deleteAll();
+        movieRepository.deleteAll();
+
+        movie = movieService.create(new MovieRequest("Phim Test", "Hành động", 120, LocalDate.of(2026, 11, 1),
+                "Việt Nam", "Tiếng Việt", "T13", null, null, "Mô tả", null, null, MovieStatus.NOW_SHOWING));
+        var cinema = cinemaService.create(new CinemaRequest("Rạp Test", "1 Đường A", "Hà Nội", null));
+        room = roomService.create(new RoomRequest(cinema.id(), "Phòng 1", 5, 8, 2));
+    }
+
+    @Test
+    void taoPhong_sinhDuGhe_vaHangCuoiLaVip() {
+        var seatMap = roomService.getSeatMap(room.id());
+        assertThat(seatMap.seats()).hasSize(40);
+        assertThat(seatMap.seats().get(0).seatLabel()).isEqualTo("A1");
+        assertThat(seatMap.seats()).filteredOn(s -> s.seatType() == SeatType.VIP)
+                .hasSize(16)
+                .allMatch(s -> s.rowName().equals("D") || s.rowName().equals("E"));
+    }
+
+    @Test
+    void taoSuatChieu_tinhGioKetThuc_vaChanTrungLich() {
+        LocalDateTime start = NOW.plusDays(1).withHour(18);
+        var st = showtimeService.create(new ShowtimeRequest(movie.id(), room.id(), start, 90_000L));
+        // 120 phút phim + 15 phút dọn phòng
+        assertThat(st.endTime()).isEqualTo(start.plusMinutes(135));
+
+        // Bắt đầu lúc 20:00 vẫn giao với suất 18:00-20:15 -> bị chặn
+        assertThatThrownBy(() -> showtimeService.create(
+                new ShowtimeRequest(movie.id(), room.id(), start.plusHours(2), 90_000L)))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("trùng");
+
+        // 20:15 thì được
+        showtimeService.create(new ShowtimeRequest(movie.id(), room.id(), start.plusMinutes(135), 90_000L));
+        assertThat(showtimeRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    void lichChieuHomNay_anSuatDaQua_vaHienNgayCoSuat() {
+        // Lưu thẳng 1 suất đã chiếu sáng nay (service không cho tạo suất quá khứ)
+        var m = movieRepository.findById(movie.id()).orElseThrow();
+        var r = roomRepository.findById(room.id()).orElseThrow();
+        showtimeRepository.save(Showtime.builder().movie(m).room(r)
+                .startTime(NOW.withHour(8)).endTime(NOW.withHour(10)).basePrice(75_000L).build());
+        showtimeService.create(new ShowtimeRequest(movie.id(), room.id(), NOW.withHour(14), 75_000L));
+        showtimeService.create(new ShowtimeRequest(movie.id(), room.id(), NOW.plusDays(2).withHour(14), 75_000L));
+
+        var today = showtimeService.byMovieAndDate(movie.id(), NOW.toLocalDate(), null);
+        assertThat(today).hasSize(1);
+        assertThat(today.get(0).startTime().getHour()).isEqualTo(14);
+        assertThat(today.get(0).cinemaName()).isEqualTo("Rạp Test");
+
+        assertThat(showtimeService.byMovieAndDate(movie.id(), NOW.toLocalDate(), "Hồ Chí Minh")).isEmpty();
+        assertThat(showtimeService.availableDates(movie.id()))
+                .containsExactly(NOW.toLocalDate(), NOW.toLocalDate().plusDays(2));
+    }
+
+    @Test
+    void timPhim_theoTrangThaiVaTuKhoa() {
+        movieService.create(new MovieRequest("Sắp Ra Mắt", null, 100, null, null, null, null,
+                null, null, null, null, null, MovieStatus.COMING_SOON));
+        assertThat(movieService.search(MovieStatus.NOW_SHOWING, null, 0, 12).content())
+                .extracting(MovieResponse::title).containsExactly("Phim Test");
+        assertThat(movieService.search(null, "ra mắt", 0, 12).totalElements()).isEqualTo(1);
+        assertThat(movieService.search(null, null, 0, 12).totalElements()).isEqualTo(2);
+    }
+
+    @Test
+    void xoaPhimDaCoSuat_biChan() {
+        showtimeService.create(new ShowtimeRequest(movie.id(), room.id(), NOW.plusDays(1), 75_000L));
+        assertThatThrownBy(() -> movieService.delete(movie.id())).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void api_getCongKhai_ghiPhaiQuaGatewayVaLaAdmin() throws Exception {
+        mockMvc.perform(get("/api/v1/catalog/movies").param("status", "NOW_SHOWING"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].title").value("Phim Test"));
+
+        mockMvc.perform(get("/api/v1/catalog/movies/khong-ton-tai")).andExpect(status().isNotFound());
+
+        String body = """
+                {"name":"Rạp Mới","address":"2 Đường B","city":"Đà Nẵng"}""";
+        // Gọi thẳng, không có secret của gateway
+        mockMvc.perform(post("/api/v1/catalog/cinemas").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        // Có secret nhưng không phải ADMIN
+        mockMvc.perform(post("/api/v1/catalog/cinemas").contentType(MediaType.APPLICATION_JSON).content(body)
+                        .header("X-Gateway-Secret", "test-gateway-secret").header("X-User-Role", "USER"))
+                .andExpect(status().isForbidden());
+        // Đúng secret + ADMIN
+        mockMvc.perform(post("/api/v1/catalog/cinemas").contentType(MediaType.APPLICATION_JSON).content(body)
+                        .header("X-Gateway-Secret", "test-gateway-secret").header("X-User-Role", "ADMIN"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.city").value("Đà Nẵng"));
+        // Validate dữ liệu
+        mockMvc.perform(post("/api/v1/catalog/cinemas").contentType(MediaType.APPLICATION_JSON).content("{}")
+                        .header("X-Gateway-Secret", "test-gateway-secret").header("X-User-Role", "ADMIN"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.name").exists());
+    }
+
+    @Test
+    void duLieuMau_khongCoSuatTrungPhong() throws Exception {
+        showtimeRepository.deleteAll();
+        roomRepository.deleteAll();
+        cinemaRepository.deleteAll();
+        movieRepository.deleteAll();
+        new DataSeeder(movieRepository, cinemaRepository, roomRepository, showtimeRepository, clock).run(null);
+
+        assertThat(movieRepository.count()).isEqualTo(9);
+        assertThat(cinemaRepository.count()).isEqualTo(3);
+        List<Showtime> all = showtimeRepository.findAll();
+        assertThat(all).isNotEmpty().allMatch(s -> s.getStartTime().isAfter(NOW));
+
+        var byRoom = all.stream().collect(java.util.stream.Collectors.groupingBy(s -> s.getRoom().getId()));
+        for (var list : byRoom.values()) {
+            var sorted = list.stream().sorted(Comparator.comparing(Showtime::getStartTime)).toList();
+            for (int i = 1; i < sorted.size(); i++) {
+                assertThat(sorted.get(i).getStartTime()).isAfterOrEqualTo(sorted.get(i - 1).getEndTime());
+            }
+        }
+    }
+}

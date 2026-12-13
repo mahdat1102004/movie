@@ -12,7 +12,7 @@ export default function Navbar() {
 
   return (
     <header className="navbar">
-      <Link to="/" className="brand">🎬 CineTicket</Link>
+      <Link to="/" className="brand">🎬 Cine<span>Ticket</span></Link>
       <nav>
         <NavLink to="/" end>Phim</NavLink>
         {user && <NavLink to="/profile">Tài khoản</NavLink>}
