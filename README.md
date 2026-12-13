@@ -10,9 +10,7 @@
 | 2 | `catalog-service` (phim, rạp, phòng, ghế, suất chiếu), trang phim + lịch chiếu | ✅ |
 | 3 | `booking-service` + Redis giữ ghế, trang chọn ghế | ✅ |
 | 4 | `payment-service` (SePay hoặc VNPay, job đối soát 5 phút), `notification-service` + RabbitMQ, vé của tôi, sự cố, Grafana + Loki | ✅ |
-| 5 | Trang quản trị, kiểm thử | ⬜ |
-| 6 | Deploy | ⬜ |
-| 7 | Báo cáo, slide, video demo | ⬜ |
+| 5 | Trang quản trị, kiểm thử (151 ca, xem docs/KIEM-THU.md) | ✅ |
 
 ## Kiến trúc hiện tại (Ngày 4)
 
@@ -190,9 +188,14 @@ Tiền về sau khi đơn đã hết giờ giữ ghế: nếu ghế còn trống
 ## Kiểm thử
 
 ```bash
-cd catalog-service && mvn test    # 7 test, dùng H2 nên không cần MySQL
+cd api-gateway && mvn test        # 17 test: JWT, phân quyền admin, chặn /internal, giới hạn truy cập
+cd auth-service && mvn test       # 7 test: đăng ký, khóa tạm khi sai mật khẩu, quên mật khẩu
+cd catalog-service && mvn test    # 9 test, dùng H2 nên không cần MySQL
 cd booking-service && mvn test    # 25 test, dùng H2 và bộ giữ ghế trong bộ nhớ, không cần MySQL/Redis/RabbitMQ
-cd payment-service && mvn test    # 13 test: chữ ký SePay và VNPay, IPN, cổng giả lập, job đối soát, hoàn tiền, sự cố
+cd payment-service && mvn test    # 20 test: chữ ký SePay và VNPay, đối chiếu chuyển khoản, IPN, job đối soát, hoàn tiền, sự cố
 cd notification-service && mvn test  # 4 test: mã QR đọc lại được, email vé, không gửi trùng
-cd frontend && npm run lint && npm run build
+cd frontend && npm test && npm run lint && npm run build   # 44 test Vitest
+node tests/e2e/api-e2e.mjs        # 25 ca đầu-cuối qua gateway, cần Docker đang chạy
 ```
+
+Kế hoạch, bảng ca kiểm thử và kết quả: [docs/KIEM-THU.md](docs/KIEM-THU.md).
