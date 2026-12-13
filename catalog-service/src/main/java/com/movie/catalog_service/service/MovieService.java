@@ -19,13 +19,11 @@ import org.springframework.util.StringUtils;
 @Service
 @RequiredArgsConstructor
 public class MovieService {
-
     private final MovieRepository movieRepository;
     private final ShowtimeRepository showtimeRepository;
 
     @Transactional(readOnly = true)
     public PageResponse<MovieResponse> search(MovieStatus status, String keyword, int page, int size) {
-        // Sắp chiếu: phim ra mắt sớm nhất lên đầu; còn lại: phim mới nhất lên đầu
         var direction = status == MovieStatus.COMING_SOON ? Sort.Direction.ASC : Sort.Direction.DESC;
         var pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100),
                 Sort.by(direction, "releaseDate").and(Sort.by("title")));

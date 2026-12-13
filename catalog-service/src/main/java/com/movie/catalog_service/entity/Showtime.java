@@ -17,6 +17,7 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 public class Showtime {
+    public static final String DEFAULT_FORMAT = "2D";
 
     @Id
     @Column(length = 36)
@@ -33,13 +34,14 @@ public class Showtime {
     @Column(name = "start_time", nullable = false)
     private LocalDateTime startTime;
 
-    /** = startTime + thời lượng phim + thời gian dọn phòng */
     @Column(name = "end_time", nullable = false)
     private LocalDateTime endTime;
 
-    /** Giá vé ghế thường (VND); ghế VIP cộng thêm phụ thu */
     @Column(name = "base_price", nullable = false)
     private Long basePrice;
+
+    @Column(length = 10)
+    private String format;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -49,5 +51,6 @@ public class Showtime {
     void prePersist() {
         if (id == null) id = UUID.randomUUID().toString();
         if (status == null) status = ShowtimeStatus.SCHEDULED;
+        if (format == null) format = DEFAULT_FORMAT;
     }
 }

@@ -90,7 +90,6 @@ public class UserServiceImpl implements UserService{
 
     @Override
     public String registerUser(RegisterRequestDTO registerRequest) {
-        // 1. Kiểm tra trùng lặp trùng Username hoặc Email
         if (userRepository.existsByUserName(registerRequest.getUserName())) {
             throw new RuntimeException("Lỗi: Tên đăng nhập đã tồn tại!");
         }
@@ -98,11 +97,10 @@ public class UserServiceImpl implements UserService{
             throw new RuntimeException("Lỗi: Email đã được sử dụng!");
         }
 
-        // 2. Tạo đối tượng User mới và mã hóa mật khẩu bằng BCrypt
         User user = new User();
         user.setUserName(registerRequest.getUserName());
         user.setEmail(registerRequest.getEmail());
-        user.setPassword(passwordEncoder.encode(registerRequest.getPassword())); // BĂM MẬT KHẨU
+        user.setPassword(passwordEncoder.encode(registerRequest.getPassword()));
         user.setRole("USER");
         user.setEmailVerified(false);
 
@@ -118,7 +116,6 @@ public class UserServiceImpl implements UserService{
         try {
             sendEmailVerification(user.getEmail(), verifyLink);
         } catch (Exception ex) {
-            // Không để lỗi gửi mail chặn đăng ký; user vẫn tạo được, có thể xác minh sau.
             log.error("Gửi email xác minh thất bại: {}", ex.getMessage());
         }
 
@@ -127,23 +124,18 @@ public class UserServiceImpl implements UserService{
 
     @Override
     public JwtResponseDTO authenticateUser(LoginRequestDTO loginRequest) {
-        // 1. Gọi Spring Security thực hiện xác thực (gọi ngầm đến CustomUserDetailsService)
         Authentication authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(loginRequest.getUserName(), loginRequest.getPassword())
         );
 
-        // 2. Lưu trạng thái xác thực vào hệ thống
         SecurityContextHolder.getContext().setAuthentication(authentication);
 
-        // 3. Lấy thông tin user vừa đăng nhập thành công
         CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
 
-        // 4. Đúc bộ đôi Access Token và Refresh Token
         String roleClean = userDetails.getAuthorities().iterator().next().getAuthority().replace("ROLE_", "");
         String accessToken = jwtUtils.generateJwt(userDetails.getUsername(), userDetails.getId(), roleClean);
         String refreshToken = jwtUtils.generateRefreshJwt(userDetails.getUsername(), userDetails.getId(), roleClean);
 
-        // 5. Lưu Refresh Token vào DB để có thể thu hồi khi đăng xuất
         RefreshToken refreshTokenEntity = new RefreshToken();
         refreshTokenEntity.setUserId(userDetails.getId());
         refreshTokenEntity.setToken(refreshToken);
@@ -158,7 +150,6 @@ public class UserServiceImpl implements UserService{
     public JwtResponseDTO refreshAccessToken(TokenRefreshRequestDTO refreshRequest) {
         String refreshToken = refreshRequest.getRefreshToken();
 
-        // Kiểm tra xem Refresh Token gửi lên có hợp lệ và còn hạn không
         if (refreshToken != null && jwtUtils.validateJwt(refreshToken)) {
             RefreshToken storedToken = refreshTokenRepository.findByToken(refreshToken)
                     .orElseThrow(() -> new RuntimeException("Refresh token không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại!"));
@@ -171,7 +162,6 @@ public class UserServiceImpl implements UserService{
             String userId = jwtUtils.getUserIdFromJwt(refreshToken);
             String role = jwtUtils.getRoleFromJwt(refreshToken);
 
-            // Sinh ra một Access Token mới cứng dựa trên thông tin cũ
             String newAccessToken = jwtUtils.generateJwt(username, userId, role);
 
             return new JwtResponseDTO(newAccessToken, refreshToken, userId, username, role);
@@ -195,7 +185,6 @@ public class UserServiceImpl implements UserService{
 
     @Override
     public void forgotPassword(ForgotPasswordRequestDTO forgotPasswordRequest) {
-        // Không tiết lộ email có tồn tại hay không: luôn trả về "thành công" ở Controller.
         userRepository.findByEmail(forgotPasswordRequest.getEmail()).ifPresent(user -> {
             PasswordResetToken resetToken = new PasswordResetToken();
             resetToken.setUserId(user.getId());
@@ -208,8 +197,6 @@ public class UserServiceImpl implements UserService{
             try {
                 sendPasswordResetEmail(user.getEmail(), resetLink);
             } catch (Exception ex) {
-                // Không để lỗi gửi mail rò rỉ ra ngoài (tránh lộ email có tồn tại hay không);
-                // token vẫn được lưu, người dùng có thể yêu cầu gửi lại nếu cần.
                 log.error("Gửi email đặt lại mật khẩu thất bại: {}", ex.getMessage());
             }
         });
@@ -237,7 +224,6 @@ public class UserServiceImpl implements UserService{
         resetToken.setUsed(true);
         passwordResetTokenRepository.save(resetToken);
 
-        // Thu hồi mọi refresh token đang hoạt động để buộc đăng nhập lại trên mọi thiết bị
         var activeTokens = refreshTokenRepository.findByUserIdAndRevokedFalse(user.getId());
         activeTokens.forEach(rt -> rt.setRevoked(true));
         refreshTokenRepository.saveAll(activeTokens);
@@ -267,7 +253,6 @@ public class UserServiceImpl implements UserService{
         user.setEmailVerified(true);
         userRepository.save(user);
 
-        // Xóa token sau khi dùng để chống dùng lại (thay vì thêm field "used" như PasswordResetToken)
         emailVerificationTokenRepository.delete(verificationToken);
     }
 
@@ -307,13 +292,11 @@ public class UserServiceImpl implements UserService{
         user.setPassword(passwordEncoder.encode(changePasswordRequest.getNewPassword()));
         userRepository.save(user);
 
-        // Thu hồi mọi refresh token đang hoạt động để buộc đăng nhập lại trên mọi thiết bị
         var activeTokens = refreshTokenRepository.findByUserIdAndRevokedFalse(user.getId());
         activeTokens.forEach(rt -> rt.setRevoked(true));
         refreshTokenRepository.saveAll(activeTokens);
     }
 
-    // Lấy thông tin user hiện tại từ bộ nhớ SecurityContextHolder (do AuthTokenFilter gán vào trước đó)
     private User getCurrentAuthenticatedUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();

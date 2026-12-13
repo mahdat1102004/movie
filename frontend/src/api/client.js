@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { clearCache } from './cache';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
 
@@ -19,14 +20,13 @@ export function saveAuth(auth) {
 
 const api = axios.create({ baseURL: `${API_URL}/api/v1` });
 
-// Gắn access token vào mỗi request
 api.interceptors.request.use((config) => {
+  if (config.method && config.method.toLowerCase() !== 'get') clearCache();
   const auth = loadAuth();
   if (auth?.accessToken) config.headers.Authorization = `Bearer ${auth.accessToken}`;
   return config;
 });
 
-// Hết hạn access token (401) thì dùng refresh token lấy token mới rồi gọi lại 1 lần
 let refreshing = null;
 api.interceptors.response.use(
   (res) => res,
@@ -54,7 +54,6 @@ api.interceptors.response.use(
   }
 );
 
-// Lấy thông báo lỗi dễ đọc từ response của backend
 export function errorMessage(err) {
   const data = err?.response?.data;
   if (!data) return 'Không kết nối được tới máy chủ. Kiểm tra backend đã chạy chưa.';

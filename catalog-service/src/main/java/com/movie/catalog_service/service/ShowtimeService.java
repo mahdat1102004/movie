@@ -25,10 +25,7 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class ShowtimeService {
-
-    /** Thời gian dọn phòng giữa 2 suất (phút) */
     public static final int CLEANING_MINUTES = 15;
-    /** Lịch chiếu cho khách xem trước tối đa bao nhiêu ngày */
     public static final int BOOKING_WINDOW_DAYS = 14;
 
     private final ShowtimeRepository showtimeRepository;
@@ -36,7 +33,6 @@ public class ShowtimeService {
     private final RoomRepository roomRepository;
     private final Clock clock;
 
-    /** Suất chiếu của phim trong 1 ngày; nếu là hôm nay thì bỏ các suất đã bắt đầu */
     @Transactional(readOnly = true)
     public List<ShowtimeResponse> byMovieAndDate(String movieId, LocalDate date, String city) {
         if (!movieRepository.existsById(movieId)) {
@@ -51,7 +47,6 @@ public class ShowtimeService {
                 .toList();
     }
 
-    /** Các ngày (từ hôm nay) phim có suất chiếu — để hiện các nút chọn ngày */
     @Transactional(readOnly = true)
     public List<LocalDate> availableDates(String movieId) {
         LocalDateTime now = LocalDateTime.now(clock);
@@ -101,6 +96,7 @@ public class ShowtimeService {
                 .movie(movie).room(room)
                 .startTime(req.startTime()).endTime(end)
                 .basePrice(req.basePrice())
+                .format(req.format())
                 .status(ShowtimeStatus.SCHEDULED)
                 .build();
         return ShowtimeResponse.from(showtimeRepository.save(s));
@@ -128,7 +124,7 @@ public class ShowtimeService {
         LocalDateTime now = LocalDateTime.now(clock);
         LocalDate day = date != null ? date : now.toLocalDate();
         LocalDateTime from = day.atStartOfDay();
-        if (day.equals(now.toLocalDate())) from = now;          // hôm nay: chỉ suất chưa chiếu
+        if (day.equals(now.toLocalDate())) from = now;
         return new LocalDateTime[]{from, day.plusDays(1).atStartOfDay()};
     }
 }

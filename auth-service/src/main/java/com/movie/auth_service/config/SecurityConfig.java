@@ -23,7 +23,6 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfig {
-
     @Autowired
     AuthEntryPointJwt unauthorizedHandler;
 
@@ -53,14 +52,12 @@ public class SecurityConfig {
         return authConfig.getAuthenticationManager();
     }
 
-
-
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
                 .exceptionHandling(exception -> exception.authenticationEntryPoint(unauthorizedHandler))
-                .csrf(AbstractHttpConfigurer::disable) // Tắt CSRF vì chúng ta dùng JWT (Stateless)
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)) // Không lưu Session trên Server
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth ->
                         auth.requestMatchers(
                                         "/api/v1/auth/register",
@@ -77,7 +74,7 @@ public class SecurityConfig {
                                         "/actuator/health/**",
                                         "/actuator/info"
                                 ).permitAll()
-                                .anyRequest().authenticated() // Bất kỳ API nào khác đều phải có JWT
+                                .anyRequest().authenticated()
                 );
 
         http.authenticationProvider(authenticationProvider());

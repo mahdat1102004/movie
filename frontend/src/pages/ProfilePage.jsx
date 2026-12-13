@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { authApi } from '../api/auth';
 import { errorMessage } from '../api/client';
+import { BadgeCheck } from 'lucide-react';
 
 export default function ProfilePage() {
   const [me, setMe] = useState(null);
@@ -18,7 +19,7 @@ export default function ProfilePage() {
       <table className="info">
         <tbody>
           <tr><th>Tên đăng nhập</th><td>{me.userName}</td></tr>
-          <tr><th>Email</th><td>{me.email} {me.emailVerified ? '✅' : '(chưa xác minh)'}</td></tr>
+          <tr><th>Email</th><td>{me.email} {me.emailVerified ? <BadgeCheck size={16} className="verified" /> : '(chưa xác minh)'}</td></tr>
           <tr><th>Vai trò</th><td>{me.role}</td></tr>
         </tbody>
       </table>

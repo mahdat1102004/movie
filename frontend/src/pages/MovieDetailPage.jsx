@@ -1,10 +1,13 @@
+import { CalendarDays, CirclePlay, Clock, Globe, Tag, Ticket } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { catalogApi } from '../api/catalog';
 import { errorMessage } from '../api/client';
 import Poster from '../components/Poster';
+import FormatBadge from '../components/FormatBadge';
+import { posterBackground } from '../utils/poster';
 import {
-  AGE_LABEL, STATUS_LABEL, duration, fullDate, money, shortDate, timeOf, toIsoDate, weekdayLabel,
+  AGE_LABEL, STATUS_LABEL, duration, fullDate, shortDate, timeOf, toIsoDate, weekdayLabel,
 } from '../utils/format';
 
 const DAYS_SHOWN = 7;
@@ -25,29 +28,41 @@ export default function MovieDetailPage() {
 
   return (
     <>
-      <section className="detail">
-        <Poster movie={movie} className="detail-poster" />
-        <div className="detail-body">
-          <span className={`chip ${movie.status === 'NOW_SHOWING' ? 'chip-active' : ''}`}>{STATUS_LABEL[movie.status]}</span>
-          <h1>{movie.title}</h1>
-          <p className="muted">{movie.genre} · {duration(movie.duration)}</p>
-          <table className="info">
-            <tbody>
-              <tr><th>Khởi chiếu</th><td>{fullDate(movie.releaseDate)}</td></tr>
-              <tr><th>Quốc gia</th><td>{movie.country || 'Đang cập nhật'}</td></tr>
-              <tr><th>Ngôn ngữ</th><td>{movie.language || 'Đang cập nhật'}</td></tr>
-              <tr><th>Đạo diễn</th><td>{movie.director || 'Đang cập nhật'}</td></tr>
-              <tr><th>Diễn viên</th><td>{movie.actors || 'Đang cập nhật'}</td></tr>
-              {movie.ageRating && (
-                <tr><th>Phân loại</th><td><b>{movie.ageRating}</b> · {AGE_LABEL[movie.ageRating]}</td></tr>
+      <section className="detail-hero">
+        <div className="hero-bg"
+          style={movie.posterUrl ? { backgroundImage: `url(${movie.posterUrl})` } : { background: posterBackground(movie) }} />
+        <div className="hero-shade" />
+        <div className="detail">
+          <Poster movie={movie} className="detail-poster" />
+          <div className="detail-body">
+            <span className={`chip ${movie.status === 'NOW_SHOWING' ? 'chip-active' : ''}`}>{STATUS_LABEL[movie.status]}</span>
+            <h1>{movie.title}</h1>
+            <p className="detail-meta">
+              {movie.genre && <span><Tag size={16} /> {movie.genre}</span>}
+              {movie.duration > 0 && <span><Clock size={16} /> {duration(movie.duration)}</span>}
+              {movie.country && <span><Globe size={16} /> {movie.country}</span>}
+              {movie.ageRating && <span className={`age-inline age-${movie.ageRating}`}>{movie.ageRating}</span>}
+            </p>
+            <table className="info">
+              <tbody>
+                <tr><th>Khởi chiếu</th><td>{fullDate(movie.releaseDate)}</td></tr>
+                <tr><th>Ngôn ngữ</th><td>{movie.language || 'Đang cập nhật'}</td></tr>
+                <tr><th>Đạo diễn</th><td>{movie.director || 'Đang cập nhật'}</td></tr>
+                <tr><th>Diễn viên</th><td>{movie.actors || 'Đang cập nhật'}</td></tr>
+                {movie.ageRating && (
+                  <tr><th>Phân loại</th><td><b>{movie.ageRating}</b> · {AGE_LABEL[movie.ageRating]}</td></tr>
+                )}
+              </tbody>
+            </table>
+            <h3>Nội dung phim</h3>
+            <p className="desc">{movie.description || 'Đang cập nhật.'}</p>
+            <div className="detail-actions">
+              {movie.status === 'NOW_SHOWING' && <a href="#lich-chieu" className="btn btn-yellow btn-lg"><Ticket size={20} /> Đặt vé</a>}
+              {movie.trailerUrl && (
+                <a className="btn btn-outline btn-lg" href={movie.trailerUrl} target="_blank" rel="noreferrer"><CirclePlay size={20} /> Xem trailer</a>
               )}
-            </tbody>
-          </table>
-          <h3>Nội dung</h3>
-          <p className="desc">{movie.description || 'Đang cập nhật.'}</p>
-          {movie.trailerUrl && (
-            <a className="btn btn-ghost" href={movie.trailerUrl} target="_blank" rel="noreferrer">▶ Xem trailer</a>
-          )}
+            </div>
+          </div>
         </div>
       </section>
 
@@ -58,7 +73,7 @@ export default function MovieDetailPage() {
 
 function ShowtimePicker({ movieId }) {
   const navigate = useNavigate();
-  const [dates, setDates] = useState(null);       // ngày có suất chiếu (yyyy-MM-dd)
+  const [dates, setDates] = useState(null);
   const [date, setDate] = useState(null);
   const [city, setCity] = useState('');
   const [cities, setCities] = useState([]);
@@ -84,7 +99,6 @@ function ShowtimePicker({ movieId }) {
     return () => { cancelled = true; };
   }, [movieId, date, city]);
 
-  // 7 ngày tới (+ các ngày xa hơn nếu có suất), ngày không có suất thì làm mờ
   const days = useMemo(() => {
     const list = [];
     const today = new Date();
@@ -95,21 +109,27 @@ function ShowtimePicker({ movieId }) {
     return list;
   }, [dates]);
 
-  // Gom suất chiếu theo rạp
   const byCinema = useMemo(() => {
-    const map = new Map();
+    const cinemas = new Map();
     (showtimes || []).forEach((s) => {
-      if (!map.has(s.cinemaId)) map.set(s.cinemaId, { name: s.cinemaName, address: s.cinemaAddress, items: [] });
-      map.get(s.cinemaId).items.push(s);
+      if (!cinemas.has(s.cinemaId)) cinemas.set(s.cinemaId, { name: s.cinemaName, address: s.cinemaAddress, rooms: new Map() });
+      const rooms = cinemas.get(s.cinemaId).rooms;
+      if (!rooms.has(s.roomId)) rooms.set(s.roomId, { name: s.roomName, format: s.format, items: [] });
+      rooms.get(s.roomId).items.push(s);
     });
-    return [...map.values()];
+    return [...cinemas.values()].map((c) => ({
+      ...c,
+      rooms: [...c.rooms.values()]
+        .sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))
+        .map((r) => ({ ...r, items: r.items.sort((a, b) => a.startTime.localeCompare(b.startTime)) })),
+    }));
   }, [showtimes]);
 
   return (
-    <section className="card showtimes" id="lich-chieu">
-      <h2>Lịch chiếu</h2>
+    <section className="showtimes" id="lich-chieu">
+      <h2 className="section-title"><CalendarDays size={28} /> Lịch chiếu</h2>
       {error && <p className="alert error">{error}</p>}
-      {dates && dates.length === 0 && <p className="muted">Phim chưa có lịch chiếu. Mời bạn quay lại sau.</p>}
+      {dates && dates.length === 0 && <p className="muted center">Phim chưa có lịch chiếu. Mời bạn quay lại sau.</p>}
 
       {dates && dates.length > 0 && (
         <>
@@ -136,21 +156,30 @@ function ShowtimePicker({ movieId }) {
             </div>
           )}
 
-          {!showtimes && <p className="muted">Đang tải suất chiếu...</p>}
-          {showtimes && byCinema.length === 0 && <p className="muted">Không có suất chiếu phù hợp.</p>}
+          {!showtimes && <p className="muted center">Đang tải suất chiếu...</p>}
+          {showtimes && byCinema.length === 0 && <p className="muted center">Không có suất chiếu phù hợp.</p>}
           {byCinema.map((c) => (
             <div key={c.name} className="cinema-block">
               <div>
                 <h3>{c.name}</h3>
                 <p className="muted small">{c.address}</p>
               </div>
-              <div className="time-chips">
-                {c.items.map((s) => (
-                  <button key={s.id} className="time-chip" title={`${s.roomName} · ${money(s.basePrice)}`}
-                    onClick={() => navigate(`/booking/${s.id}`)}>
-                    <b>{timeOf(s.startTime)}</b>
-                    <span className="small muted">{s.roomName}</span>
-                  </button>
+              <div className="room-groups">
+                {c.rooms.map((r) => (
+                  <div key={r.name} className="room-group">
+                    <div className="room-head">
+                      <span>{r.name}</span>
+                      <FormatBadge format={r.format} />
+                    </div>
+                    <div className="time-chips">
+                      {r.items.map((s) => (
+                        <button key={s.id} className="time-chip" title={`${r.name} · ${s.format}`}
+                          onClick={() => navigate(`/booking/${s.id}`)}>
+                          <b>{timeOf(s.startTime)}</b>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
             </div>

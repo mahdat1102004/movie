@@ -19,7 +19,6 @@ public class CustomUserDetailsService implements UserDetailsService {
         User user = userRepository.findByUserName(username)
                 .orElseThrow(() -> new UsernameNotFoundException("User Not Found with username: " + username));
 
-        // Nếu tìm thấy, bọc nó vào CustomUserDetails để Spring xử lý tiếp
         return CustomUserDetails.build(user);
     }
 }

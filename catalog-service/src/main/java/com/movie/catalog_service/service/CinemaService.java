@@ -15,7 +15,6 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class CinemaService {
-
     private final CinemaRepository cinemaRepository;
 
     @Transactional(readOnly = true)
@@ -50,7 +49,6 @@ public class CinemaService {
         return CinemaResponse.from(c);
     }
 
-    /** Xóa mềm: rạp ngừng hoạt động, dữ liệu suất chiếu cũ vẫn giữ để tra cứu vé */
     @Transactional
     public void deactivate(String id) {
         find(id).setActive(false);

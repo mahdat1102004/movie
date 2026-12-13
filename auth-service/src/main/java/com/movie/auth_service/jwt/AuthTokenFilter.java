@@ -17,7 +17,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 
 public class AuthTokenFilter extends OncePerRequestFilter {
-
     @Autowired
     JwtUtils jwtUtils;
 
@@ -28,19 +27,13 @@ public class AuthTokenFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
         try {
-            // 1. Lấy token từ Header
             String jwt = parseJwt(request);
 
-            // 2. Nếu có token và token hợp lệ
             if (jwt != null && jwtUtils.validateJwt(jwt)) {
-
-                // 3. Lấy username từ token
                 String username = jwtUtils.getUserNameFromJwt(jwt);
 
-                // 4. Lấy thông tin user từ DB
                 UserDetails userDetails = userDetailsService.loadUserByUsername(username);
 
-                // 5. Cấp quyền truy cập vào SecurityContext
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));

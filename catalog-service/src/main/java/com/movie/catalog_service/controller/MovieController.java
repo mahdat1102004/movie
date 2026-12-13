@@ -15,10 +15,8 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/catalog/movies")
 @RequiredArgsConstructor
 public class MovieController {
-
     private final MovieService movieService;
 
-    /** VD: /movies?status=NOW_SHOWING&keyword=avatar&page=0&size=12 */
     @GetMapping
     public PageResponse<MovieResponse> search(@RequestParam(required = false) MovieStatus status,
                                               @RequestParam(required = false) String keyword,

@@ -19,7 +19,6 @@ import java.util.Map;
 @RequestMapping("/api/v1/catalog/rooms")
 @RequiredArgsConstructor
 public class RoomController {
-
     private final RoomService roomService;
 
     @GetMapping("/cinema/{cinemaId}")
@@ -32,7 +31,6 @@ public class RoomController {
         return roomService.getById(id);
     }
 
-    /** Sơ đồ ghế của phòng (dùng ở trang chọn ghế — Ngày 3) */
     @GetMapping("/{id}/seats")
     public SeatMapResponse seatMap(@PathVariable String id) {
         return roomService.getSeatMap(id);
@@ -43,7 +41,6 @@ public class RoomController {
         return ResponseEntity.status(HttpStatus.CREATED).body(roomService.create(request));
     }
 
-    /** Body: {"name": "Phòng 5"} */
     @PatchMapping("/{id}")
     public RoomResponse rename(@PathVariable String id, @RequestBody Map<String, String> body) {
         String name = body.get("name");

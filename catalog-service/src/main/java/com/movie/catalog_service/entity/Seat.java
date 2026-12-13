@@ -14,7 +14,6 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 public class Seat {
-
     @Id
     @Column(length = 36)
     private String id;
@@ -23,11 +22,9 @@ public class Seat {
     @JoinColumn(name = "room_id", nullable = false)
     private Room room;
 
-    /** Tên hàng: A, B, C... */
     @Column(name = "row_name", nullable = false, length = 5)
     private String rowName;
 
-    /** Nhãn ghế: A1, A2... */
     @Column(name = "seat_label", nullable = false, length = 10)
     private String seatLabel;
 
@@ -35,7 +32,6 @@ public class Seat {
     @Column(name = "seat_type", nullable = false, length = 20)
     private SeatType seatType;
 
-    /** Vị trí trên lưới (bắt đầu từ 1), dùng để vẽ sơ đồ ghế */
     @Column(name = "grid_row", nullable = false)
     private Integer gridRow;
 

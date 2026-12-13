@@ -18,7 +18,6 @@ import reactor.core.publisher.Mono;
 
 @Component
 public class AuthenticationFilter extends AbstractGatewayFilterFactory<AuthenticationFilter.Config> {
-
     private static final Logger log = LoggerFactory.getLogger(AuthenticationFilter.class);
 
     @Autowired
@@ -72,12 +71,13 @@ public class AuthenticationFilter extends AbstractGatewayFilterFactory<Authentic
 
             ServerHttpRequest mutatedRequest = request.mutate()
                     .headers(headers -> {
-                        // Xóa header client tự gửi để tránh giả mạo quyền
                         headers.remove("X-User-Id");
                         headers.remove("X-User-Role");
+                        headers.remove("X-User-Name");
                         headers.remove("X-Gateway-Secret");
                     })
                     .header("X-User-Id", userId)
+                    .header("X-User-Name", claims.getSubject() == null ? "" : claims.getSubject())
                     .header("X-User-Role", role)
                     .header("X-Gateway-Secret", gatewaySecret)
                     .build();
@@ -102,6 +102,10 @@ public class AuthenticationFilter extends AbstractGatewayFilterFactory<Authentic
 
         if (method == null) {
             return false;
+        }
+
+        if (path.startsWith("/api/v1/catalog/admin") || path.startsWith("/api/v1/booking/admin")) {
+            return true;
         }
 
         boolean writeMethod = method == HttpMethod.POST

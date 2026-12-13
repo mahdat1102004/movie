@@ -25,9 +25,16 @@ spring:
   jackson:
     time-zone: Asia/Ho_Chi_Minh
 
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
 app:
   gateway-secret: ${GATEWAY_SECRET}
   seed-data: ${SEED_DATA:true}
+  upload-dir: ${UPLOAD_DIR:uploads}
+  public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}
 
 management:
   endpoints:

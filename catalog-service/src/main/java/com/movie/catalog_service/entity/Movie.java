@@ -14,7 +14,6 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 public class Movie {
-
     @Id
     @Column(length = 36)
     private String id;
@@ -25,7 +24,6 @@ public class Movie {
     @Column(length = 100)
     private String genre;
 
-    /** Thời lượng (phút) */
     @Column(nullable = false)
     private Integer duration;
 
@@ -38,7 +36,6 @@ public class Movie {
     @Column(length = 50)
     private String language;
 
-    /** Phân loại độ tuổi: P, K, T13, T16, T18 */
     @Column(name = "age_rating", length = 10)
     private String ageRating;
 

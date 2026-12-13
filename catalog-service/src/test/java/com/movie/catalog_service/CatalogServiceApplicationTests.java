@@ -40,7 +40,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Import(TestClockConfig.class)
 class CatalogServiceApplicationTests {
-
     @Autowired MovieService movieService;
     @Autowired CinemaService cinemaService;
     @Autowired RoomService roomService;
@@ -53,7 +52,7 @@ class CatalogServiceApplicationTests {
     @Autowired Clock clock;
     @Autowired MockMvc mockMvc;
 
-    MovieResponse movie;     // 120 phút
+    MovieResponse movie;
     RoomResponse room;
 
     @BeforeEach
@@ -66,46 +65,46 @@ class CatalogServiceApplicationTests {
         movie = movieService.create(new MovieRequest("Phim Test", "Hành động", 120, LocalDate.of(2026, 11, 1),
                 "Việt Nam", "Tiếng Việt", "T13", null, null, "Mô tả", null, null, MovieStatus.NOW_SHOWING));
         var cinema = cinemaService.create(new CinemaRequest("Rạp Test", "1 Đường A", "Hà Nội", null));
-        room = roomService.create(new RoomRequest(cinema.id(), "Phòng 1", 5, 8, 2));
+        room = roomService.create(new RoomRequest(cinema.id(), "Phòng 1", 6, 8, 2, 1));
     }
 
     @Test
     void taoPhong_sinhDuGhe_vaHangCuoiLaVip() {
         var seatMap = roomService.getSeatMap(room.id());
-        assertThat(seatMap.seats()).hasSize(40);
+        assertThat(seatMap.seats()).hasSize(44);
         assertThat(seatMap.seats().get(0).seatLabel()).isEqualTo("A1");
         assertThat(seatMap.seats()).filteredOn(s -> s.seatType() == SeatType.VIP)
                 .hasSize(16)
                 .allMatch(s -> s.rowName().equals("D") || s.rowName().equals("E"));
+        assertThat(seatMap.seats()).filteredOn(s -> s.seatType() == SeatType.COUPLE)
+                .hasSize(4)
+                .allMatch(s -> s.rowName().equals("F") && s.gridColumn() % 2 == 1);
     }
 
     @Test
     void taoSuatChieu_tinhGioKetThuc_vaChanTrungLich() {
         LocalDateTime start = NOW.plusDays(1).withHour(18);
-        var st = showtimeService.create(new ShowtimeRequest(movie.id(), room.id(), start, 90_000L));
-        // 120 phút phim + 15 phút dọn phòng
+        var st = showtimeService.create(new ShowtimeRequest(movie.id(), room.id(), start, 90_000L, null));
         assertThat(st.endTime()).isEqualTo(start.plusMinutes(135));
+        assertThat(st.format()).isEqualTo("2D");
 
-        // Bắt đầu lúc 20:00 vẫn giao với suất 18:00-20:15 -> bị chặn
         assertThatThrownBy(() -> showtimeService.create(
-                new ShowtimeRequest(movie.id(), room.id(), start.plusHours(2), 90_000L)))
+                new ShowtimeRequest(movie.id(), room.id(), start.plusHours(2), 90_000L, null)))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("trùng");
 
-        // 20:15 thì được
-        showtimeService.create(new ShowtimeRequest(movie.id(), room.id(), start.plusMinutes(135), 90_000L));
+        showtimeService.create(new ShowtimeRequest(movie.id(), room.id(), start.plusMinutes(135), 90_000L, null));
         assertThat(showtimeRepository.count()).isEqualTo(2);
     }
 
     @Test
     void lichChieuHomNay_anSuatDaQua_vaHienNgayCoSuat() {
-        // Lưu thẳng 1 suất đã chiếu sáng nay (service không cho tạo suất quá khứ)
         var m = movieRepository.findById(movie.id()).orElseThrow();
         var r = roomRepository.findById(room.id()).orElseThrow();
         showtimeRepository.save(Showtime.builder().movie(m).room(r)
                 .startTime(NOW.withHour(8)).endTime(NOW.withHour(10)).basePrice(75_000L).build());
-        showtimeService.create(new ShowtimeRequest(movie.id(), room.id(), NOW.withHour(14), 75_000L));
-        showtimeService.create(new ShowtimeRequest(movie.id(), room.id(), NOW.plusDays(2).withHour(14), 75_000L));
+        showtimeService.create(new ShowtimeRequest(movie.id(), room.id(), NOW.withHour(14), 75_000L, "3D"));
+        showtimeService.create(new ShowtimeRequest(movie.id(), room.id(), NOW.plusDays(2).withHour(14), 75_000L, null));
 
         var today = showtimeService.byMovieAndDate(movie.id(), NOW.toLocalDate(), null);
         assertThat(today).hasSize(1);
@@ -129,7 +128,7 @@ class CatalogServiceApplicationTests {
 
     @Test
     void xoaPhimDaCoSuat_biChan() {
-        showtimeService.create(new ShowtimeRequest(movie.id(), room.id(), NOW.plusDays(1), 75_000L));
+        showtimeService.create(new ShowtimeRequest(movie.id(), room.id(), NOW.plusDays(1), 75_000L, null));
         assertThatThrownBy(() -> movieService.delete(movie.id())).isInstanceOf(BadRequestException.class);
     }
 
@@ -143,23 +142,42 @@ class CatalogServiceApplicationTests {
 
         String body = """
                 {"name":"Rạp Mới","address":"2 Đường B","city":"Đà Nẵng"}""";
-        // Gọi thẳng, không có secret của gateway
         mockMvc.perform(post("/api/v1/catalog/cinemas").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isForbidden());
-        // Có secret nhưng không phải ADMIN
         mockMvc.perform(post("/api/v1/catalog/cinemas").contentType(MediaType.APPLICATION_JSON).content(body)
                         .header("X-Gateway-Secret", "test-gateway-secret").header("X-User-Role", "USER"))
                 .andExpect(status().isForbidden());
-        // Đúng secret + ADMIN
         mockMvc.perform(post("/api/v1/catalog/cinemas").contentType(MediaType.APPLICATION_JSON).content(body)
                         .header("X-Gateway-Secret", "test-gateway-secret").header("X-User-Role", "ADMIN"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.city").value("Đà Nẵng"));
-        // Validate dữ liệu
         mockMvc.perform(post("/api/v1/catalog/cinemas").contentType(MediaType.APPLICATION_JSON).content("{}")
                         .header("X-Gateway-Secret", "test-gateway-secret").header("X-User-Role", "ADMIN"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.name").exists());
+    }
+
+    @Test
+    void apiQuanTri_chiAdminQuaGatewayMoiXemDuoc() throws Exception {
+        mockMvc.perform(get("/api/v1/catalog/admin/overview")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/catalog/admin/overview")
+                        .header("X-Gateway-Secret", "test-gateway-secret").header("X-User-Role", "USER"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/catalog/admin/overview")
+                        .header("X-Gateway-Secret", "test-gateway-secret").header("X-User-Role", "ADMIN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalMovies").isNumber());
+        mockMvc.perform(get("/api/v1/catalog/admin/showtimes")
+                        .header("X-Gateway-Secret", "test-gateway-secret").header("X-User-Role", "ADMIN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray());
+        mockMvc.perform(get("/api/v1/catalog/admin/capacity/monthly")
+                        .header("X-Gateway-Secret", "test-gateway-secret").header("X-User-Role", "ADMIN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray());
+        mockMvc.perform(get("/api/v1/catalog/admin/capacity/monthly")
+                        .header("X-Gateway-Secret", "test-gateway-secret").header("X-User-Role", "USER"))
+                .andExpect(status().isForbidden());
     }
 
     @Test
