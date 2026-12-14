@@ -84,7 +84,7 @@ Chạy ngày 14/12/2026 trên Docker. Kết quả: **25/25 đạt**.
 
 ## 8. Ca kiểm thử mức service (unit và integration)
 
-### 8.1 api-gateway (17 ca, mới bổ sung ngày 5)
+### 8.1 api-gateway (17 ca)
 
 | Mã | Mô tả | Mong đợi |
 |---|---|---|

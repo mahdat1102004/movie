@@ -1,0 +1,27 @@
+flowchart LR
+    PAY[payment-service]
+    BOOK[booking-service]
+
+    subgraph RabbitMQ
+      PEX{{payment.events<br/>topic}}
+      BEX{{booking.events<br/>topic}}
+      Q1[/booking.payment-result<br/>booking-service: chốt vé, hủy đơn/]
+      Q3[/notification.refund-email<br/>notification-service: email hoàn tiền/]
+      Q2[/notification.ticket-email<br/>notification-service: email vé QR/]
+      Q4[/payment.booking-events<br/>payment-service: ghi nhận, hoàn tiền/]
+      DLX{{movie.dlx<br/>direct}}
+      DLQ[/booking.dlq · notification.dlq · payment.dlq/]
+    end
+
+    INC[payment-service<br/>tạo sự cố cho admin xử lý]
+
+    PAY -->|payment.succeeded<br/>payment.failed<br/>payment.refunded| PEX
+    BOOK -->|booking.confirmed<br/>booking.refund-requested| BEX
+
+    PEX -->|succeeded · failed · refunded| Q1
+    PEX -->|refunded| Q3
+    BEX -->|confirmed| Q2
+    BEX -->|confirmed · refund-requested| Q4
+
+    Q1 & Q2 & Q3 & Q4 -.->|lỗi sau 3 lần thử| DLX
+    DLX --> DLQ --> INC
