@@ -28,12 +28,12 @@ function range() {
 }
 
 function useBreakdown() {
-  const [state, setState] = useState({ rows: null, error: '' });
+  const [state, setState] = useState({ rows: null, error: '', movies: [], cinemas: [] });
   useEffect(() => {
     const { from, to } = range();
     let cancelled = false;
-    Promise.all([adminApi.breakdown(from, to), adminApi.monthlyCapacity(from, to)])
-      .then(([sales, capacity]) => {
+    Promise.all([adminApi.breakdown(from, to), adminApi.monthlyCapacity(from, to), adminApi.movies({ size: 200 }), adminApi.cinemas()])
+      .then(([sales, capacity, moviePage, cinemas]) => {
         if (cancelled) return;
         const map = new Map();
         const keyOf = (r) => `${r.month}|${r.movieId}|${r.cinemaName}`;
@@ -49,9 +49,9 @@ function useBreakdown() {
           row.revenue += s.revenue;
           map.set(keyOf(s), row);
         });
-        setState({ rows: [...map.values()], error: '' });
+        setState({ rows: [...map.values()], error: '', movies: moviePage.content, cinemas });
       })
-      .catch((e) => !cancelled && setState({ rows: [], error: errorMessage(e) }));
+      .catch((e) => !cancelled && setState({ rows: [], error: errorMessage(e), movies: [], cinemas: [] }));
     return () => { cancelled = true; };
   }, []);
   return state;
@@ -98,7 +98,7 @@ const metricValue = (metric, list) => (metric === 'occupancy' ? occOf(list) ?? 0
 const metricFormat = (metric) => (v, full) => (metric === 'revenue' ? (full ? money(v) : compactMoney(v))
   : metric === 'tickets' ? (full ? `${num(v)} vé` : num(v)) : pct(v));
 
-function MovieView({ rows, movieId, onCinema }) {
+function MovieView({ rows, movieId, allCinemas, onCinema }) {
   const [metric, setMetric] = useState('revenue');
   const list = rows.filter((r) => r.movieId === movieId);
   const months = monthsOf(list);
@@ -111,9 +111,13 @@ function MovieView({ rows, movieId, onCinema }) {
       inCinema: cinemaRevenue ? sum(l, (x) => x.revenue) / cinemaRevenue : null,
     };
   }).sort((a, b) => b.revenue - a.revenue);
+  allCinemas.filter((c) => c.active && !cinemas.some((x) => x.name === c.name)).forEach((c) => cinemas.push({
+    name: c.name, color: PALETTE[cinemas.length % PALETTE.length], cinemaId: c.id, list: [],
+    showtimes: 0, tickets: 0, revenue: 0, occupancy: null, inCinema: null,
+  }));
   const total = sum(list, (x) => x.revenue);
 
-  if (!list.length) return <div className="a-empty">Phim này chưa có suất chiếu nào trong {MONTHS} tháng gần nhất</div>;
+  if (!list.length) return <EmptyStats what="Phim này" place="phim" />;
   return (
     <>
       <Kpis items={[
@@ -178,7 +182,7 @@ function CinemaView({ rows, cinemaName, onMovie }) {
   const donut = [...top.map((m) => ({ label: m.title, value: m.revenue, color: m.color })),
     ...(rest.length ? [{ label: `${rest.length} phim khác`, value: sum(rest, (x) => x.revenue), color: '#d0d5dd' }] : [])];
 
-  if (!list.length) return <div className="a-empty">Rạp này chưa có suất chiếu nào trong {MONTHS} tháng gần nhất</div>;
+  if (!list.length) return <EmptyStats what="Rạp này" place="rạp" />;
   return (
     <>
       <Kpis items={[
@@ -241,6 +245,20 @@ function CinemaView({ rows, cinemaName, onMovie }) {
   );
 }
 
+function EmptyStats({ what, place }) {
+  return (
+    <>
+      <Kpis items={[
+        { label: 'Doanh thu', value: '0đ', sub: 'Chưa có đơn thanh toán' },
+        { label: 'Vé bán', value: '0', sub: '0 suất đã chiếu' },
+        { label: 'Lấp đầy', value: '0%' },
+        { label: place === 'phim' ? 'Chiếu ở' : 'Đã chiếu', value: place === 'phim' ? '0 rạp' : '0 phim' },
+      ]} />
+      <div className="a-empty">{what} chưa có suất chiếu trong {MONTHS} tháng gần nhất</div>
+    </>
+  );
+}
+
 function Skeleton() {
   return (
     <div className="a-page-skeleton">
@@ -252,9 +270,14 @@ function Skeleton() {
 }
 
 export default function BreakdownModal({ movieId, cinemaName, onMovie, onCinema, onClose }) {
-  const { rows, error } = useBreakdown();
-  const movie = useMemo(() => (rows && movieId ? rows.find((r) => r.movieId === movieId && r.posterUrl) ?? rows.find((r) => r.movieId === movieId) : null), [rows, movieId]);
-  const cinemaId = rows?.find((r) => r.cinemaName === cinemaName && r.cinemaId)?.cinemaId;
+  const { rows, error, movies, cinemas } = useBreakdown();
+  const movie = useMemo(() => {
+    if (!rows || !movieId) return null;
+    const hit = rows.find((r) => r.movieId === movieId && r.posterUrl) ?? rows.find((r) => r.movieId === movieId);
+    const info = movies.find((m) => m.id === movieId);
+    return hit ?? (info ? { title: info.title, posterUrl: info.posterUrl } : null);
+  }, [rows, movieId, movies]);
+  const cinemaId = rows?.find((r) => r.cinemaName === cinemaName && r.cinemaId)?.cinemaId ?? cinemas.find((c) => c.name === cinemaName)?.id;
   const sub = `${MONTHS} tháng gần nhất, tính theo ngày chiếu, đơn đã thanh toán`;
 
   const title = movieId ? (
@@ -280,7 +303,7 @@ export default function BreakdownModal({ movieId, cinemaName, onMovie, onCinema,
     <Modal title={title} subtitle={sub} onClose={onClose} size="lg" footer={footer}>
       <Alert error={error} />
       {!rows ? <Skeleton /> : movieId
-        ? <MovieView key={movieId} rows={rows} movieId={movieId} onCinema={onCinema} />
+        ? <MovieView key={movieId} rows={rows} movieId={movieId} allCinemas={cinemas} onCinema={onCinema} />
         : <CinemaView key={cinemaName} rows={rows} cinemaName={cinemaName} onMovie={onMovie} />}
     </Modal>
   );

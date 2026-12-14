@@ -17,6 +17,14 @@ public interface UserRepository extends JpaRepository<User, String> {
     boolean existsByUserName(String userName);
     boolean existsByEmail(String email);
 
+    boolean existsByPhone(String phone);
+
+    Optional<User> findByEmailIgnoreCase(String email);
+
+    boolean existsByUserNameIgnoreCase(String userName);
+
+    boolean existsByEmailIgnoreCase(String email);
+
     @Query("select u.createdAt from User u where u.role = 'USER' and u.createdAt >= :from")
     List<LocalDateTime> findCustomerCreatedAtSince(@Param("from") LocalDateTime from);
 

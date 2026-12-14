@@ -137,17 +137,19 @@ BEGIN
     IF v_created > NOW() THEN SET v_created = NOW() - INTERVAL FLOOR(5 + RAND() * 2000) MINUTE; END IF;
     SET v_bid = UUID();
     INSERT INTO booking_db.bookings (id, cancel_reason, cinema_name, created_at, expires_at, movie_id, movie_poster_url,
-                                     movie_title, room_name, showtime_id, start_time, status, total_price, user_id, user_name)
-    VALUES (v_bid, NULL, p_cinema, v_created, v_created + INTERVAL 10 MINUTE, p_movie, p_poster,
-            p_title, p_room_name, p_sid, p_start, 'PAID', 0, v_uid, v_uname);
-    INSERT INTO booking_db.booking_seats (id, price, seat_id, seat_label, seat_type, booking_id, ticket_type)
+                                     movie_title, room_name, showtime_id, start_time, status, total_price, user_id, user_name,
+                                     paid_at, payment_ref)
+    VALUES (v_bid, NULL, p_cinema, v_created, NULL, p_movie, p_poster,
+            p_title, p_room_name, p_sid, p_start, 'PAID', 0, v_uid, v_uname,
+            v_created + INTERVAL 3 MINUTE, CONCAT('DEMO-', UPPER(LEFT(v_bid, 8))));
+    INSERT INTO booking_db.booking_seats (id, price, seat_id, seat_label, seat_type, booking_id, ticket_type, active_key)
     SELECT UUID(),
            CASE ticket_type
              WHEN 'COUPLE' THEN p_price * 2 + 20000
              ELSE p_price + IF(seat_type = 'VIP', 20000, 0)
                   - CASE ticket_type WHEN 'STUDENT' THEN 10000 WHEN 'SENIOR' THEN 15000 ELSE 0 END
            END,
-           seat_id, seat_label, seat_type, v_bid, ticket_type
+           seat_id, seat_label, seat_type, v_bid, ticket_type, CONCAT(p_sid, ':', seat_id)
     FROM booking_db.demo_pick WHERE rn BETWEEN k AND k + g - 1;
     SET k = k + g;
   END WHILE;

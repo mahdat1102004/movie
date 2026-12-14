@@ -1,6 +1,7 @@
 package com.movie.booking_service.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.BatchSize;
 import lombok.*;
 
 import java.time.LocalDateTime;
@@ -67,6 +68,36 @@ public class Booking {
     @Column(name = "cancel_reason")
     private String cancelReason;
 
+    @Column(name = "paid_at")
+    private LocalDateTime paidAt;
+
+    @Column(name = "payment_ref", length = 64)
+    private String paymentRef;
+
+    @Column(name = "payment_txn_ref", length = 40)
+    private String paymentTxnRef;
+
+    @Column(name = "confirm_source", length = 20)
+    private String confirmSource;
+
+    @Column(name = "refund_status", length = 20)
+    private String refundStatus;
+
+    @Column(name = "refund_reason")
+    private String refundReason;
+
+    @Column(name = "refunded_at")
+    private LocalDateTime refundedAt;
+
+    @Column(name = "cancelled_at")
+    private LocalDateTime cancelledAt;
+
+    @Version
+    @Column(nullable = false, columnDefinition = "bigint default 0")
+    @Builder.Default
+    private long version = 0;
+
+    @BatchSize(size = 200)
     @OneToMany(mappedBy = "booking", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @OrderBy("seatLabel ASC")
     @Builder.Default

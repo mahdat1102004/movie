@@ -2,6 +2,7 @@ package com.movie.catalog_service;
 
 import com.movie.catalog_service.config.DataSeeder;
 import com.movie.catalog_service.dto.request.CinemaRequest;
+import com.movie.catalog_service.dto.request.CloneCinemaRequest;
 import com.movie.catalog_service.dto.request.MovieRequest;
 import com.movie.catalog_service.dto.request.RoomRequest;
 import com.movie.catalog_service.dto.request.ShowtimeRequest;
@@ -51,6 +52,7 @@ class CatalogServiceApplicationTests {
     @Autowired MovieRepository movieRepository;
     @Autowired Clock clock;
     @Autowired MockMvc mockMvc;
+    @Autowired CinemaCloneService cinemaCloneService;
 
     MovieResponse movie;
     RoomResponse room;
@@ -79,6 +81,35 @@ class CatalogServiceApplicationTests {
         assertThat(seatMap.seats()).filteredOn(s -> s.seatType() == SeatType.COUPLE)
                 .hasSize(4)
                 .allMatch(s -> s.rowName().equals("F") && s.gridColumn() % 2 == 1);
+    }
+
+    @Test
+    void nhanBanRac_chepPhongGheVaLichChieu_khongTaoDon() {
+        LocalDateTime start = NOW.plusDays(1).withHour(18);
+        showtimeService.create(new ShowtimeRequest(movie.id(), room.id(), start, 90_000L, "3D"));
+        showtimeService.create(new ShowtimeRequest(movie.id(), room.id(), start.plusDays(10), 90_000L, null));
+        var target = cinemaService.create(new CinemaRequest("Rạp Mới", "2 Đường B", "Đà Nẵng", null));
+
+        var result = cinemaCloneService.cloneInto(target.id(), new CloneCinemaRequest(room.cinemaId(), true, 7));
+
+        assertThat(result.roomsCreated()).isEqualTo(1);
+        assertThat(result.showtimesCreated()).isEqualTo(1);
+        var copied = roomService.listByCinema(target.id());
+        assertThat(copied).singleElement().satisfies(r -> assertThat(r.name()).isEqualTo("Phòng 1"));
+        var before = roomService.getSeatMap(room.id()).seats();
+        var after = roomService.getSeatMap(copied.get(0).id()).seats();
+        assertThat(after).extracting(x -> x.seatLabel() + x.seatType() + x.gridRow() + ":" + x.gridColumn())
+                .containsExactlyElementsOf(before.stream().map(x -> x.seatLabel() + x.seatType() + x.gridRow() + ":" + x.gridColumn()).toList());
+        var shows = showtimeService.byCinemaAndDate(target.id(), start.toLocalDate());
+        assertThat(shows.toString()).contains("3D");
+
+        var again = cinemaCloneService.cloneInto(target.id(), new CloneCinemaRequest(room.cinemaId(), true, 7));
+        assertThat(again.roomsCreated()).isZero();
+        assertThat(again.roomsReused()).isEqualTo(1);
+        assertThat(again.showtimesCreated()).isZero();
+        assertThat(again.showtimesSkipped()).isEqualTo(1);
+        assertThatThrownBy(() -> cinemaCloneService.cloneInto(target.id(), new CloneCinemaRequest(target.id(), false, 7)))
+                .isInstanceOf(BadRequestException.class);
     }
 
     @Test

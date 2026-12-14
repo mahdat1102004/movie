@@ -1,9 +1,10 @@
-import { Suspense, lazy, useState } from 'react';
-import { Link, NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { Suspense, lazy, useEffect, useState } from 'react';
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Building2, CalendarClock, ChartNoAxesCombined, Clapperboard, ExternalLink, LayoutDashboard, LogOut, PanelLeft, ReceiptText, Search, Ticket,
+  Building2, CalendarClock, ChartNoAxesCombined, Clapperboard, ExternalLink, LayoutDashboard, LogOut, PanelLeft, ReceiptText, Search, Siren, Ticket,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useOpenIncidents } from './incidentBadge';
 import './admin.css';
 
 const pages = {
@@ -13,6 +14,7 @@ const pages = {
   Cinemas: () => import('./pages/Cinemas'),
   Bookings: () => import('./pages/Bookings'),
   Analytics: () => import('./pages/Analytics'),
+  Incidents: () => import('./pages/Incidents'),
 };
 const Dashboard = lazy(pages.Dashboard);
 const Movies = lazy(pages.Movies);
@@ -20,6 +22,7 @@ const Showtimes = lazy(pages.Showtimes);
 const Cinemas = lazy(pages.Cinemas);
 const Bookings = lazy(pages.Bookings);
 const Analytics = lazy(pages.Analytics);
+const Incidents = lazy(pages.Incidents);
 
 const MENU = [
   { to: '/admin', end: true, icon: LayoutDashboard, label: 'Tổng quan', page: 'Dashboard' },
@@ -28,13 +31,24 @@ const MENU = [
   { to: '/admin/showtimes', icon: CalendarClock, label: 'Suất chiếu', page: 'Showtimes' },
   { to: '/admin/cinemas', icon: Building2, label: 'Rạp & phòng chiếu', page: 'Cinemas' },
   { to: '/admin/bookings', icon: ReceiptText, label: 'Lịch sử đặt vé', page: 'Bookings' },
+  { to: '/admin/incidents', icon: Siren, label: 'Sự cố cần xử lý', page: 'Incidents', badge: true },
 ];
 
 export default function AdminApp() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
+  const [drawer, setDrawer] = useState(false);
   const [q, setQ] = useState('');
+  const openIncidents = useOpenIncidents();
+
+  useEffect(() => setDrawer(false), [location.pathname, location.search]);
+
+  const toggleMenu = () => {
+    if (window.matchMedia('(max-width: 1024px)').matches) setDrawer((v) => !v);
+    else setCollapsed((v) => !v);
+  };
 
   const onSearch = (e) => {
     e.preventDefault();
@@ -48,7 +62,8 @@ export default function AdminApp() {
   };
 
   return (
-    <div className={`adm ${collapsed ? 'collapsed' : ''}`}>
+    <div className={`adm ${collapsed ? 'collapsed' : ''} ${drawer ? 'drawer-open' : ''}`}>
+      {drawer && <div className="a-drawer-backdrop" onClick={() => setDrawer(false)} />}
       <aside className="a-sidebar">
         <Link to="/admin" className="a-sidebar-logo">
           <span className="a-logo-mark"><Ticket size={20} /></span>
@@ -59,8 +74,12 @@ export default function AdminApp() {
           {MENU.map((item) => (
             <li key={item.to}>
               <NavLink to={item.to} end={item.end} title={item.label} onMouseEnter={pages[item.page]} onFocus={pages[item.page]}>
-                <item.icon size={20} />
+                <span className="a-menu-icon">
+                  <item.icon size={20} />
+                  {item.badge && openIncidents > 0 && <span className="a-menu-dot" aria-label={`${openIncidents} sự cố đang mở`} />}
+                </span>
                 <span className="a-text">{item.label}</span>
+                {item.badge && openIncidents > 0 && <span className="a-menu-count a-text">{openIncidents > 99 ? '99+' : openIncidents}</span>}
               </NavLink>
             </li>
           ))}
@@ -84,7 +103,7 @@ export default function AdminApp() {
 
       <div className="a-main">
         <header className="a-header">
-          <button className="a-icon-btn" onClick={() => setCollapsed((v) => !v)} aria-label="Thu gọn menu">
+          <button className="a-icon-btn" onClick={toggleMenu} aria-label="Mở hoặc thu gọn menu" aria-expanded={drawer || !collapsed}>
             <PanelLeft size={20} />
           </button>
           <form className="a-header-search" onSubmit={onSearch}>
@@ -111,6 +130,7 @@ export default function AdminApp() {
               <Route path="cinemas" element={<Cinemas />} />
               <Route path="bookings" element={<Bookings />} />
               <Route path="analytics" element={<Analytics />} />
+              <Route path="incidents" element={<Incidents />} />
               <Route path="*" element={<Navigate to="/admin" replace />} />
             </Routes>
             </Suspense>

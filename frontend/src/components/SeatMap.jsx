@@ -21,6 +21,8 @@ function layoutOf(columnCount) {
   return { template: tracks.join(' '), position, lastTrack: tracks.length };
 }
 
+const STATUS_HINT = { HELD: 'đang có người giữ', PAYING: 'đang có người thanh toán', BOOKED: 'đã bán' };
+
 export default function SeatMap({ seats, columnCount, selected, bookable, onToggle }) {
   const maxColumn = Math.max(columnCount || 0, ...seats.map((s) => s.gridColumn + (s.seatType === 'COUPLE' ? 1 : 0)));
   const { template, position, lastTrack } = layoutOf(maxColumn);
@@ -49,7 +51,7 @@ export default function SeatMap({ seats, columnCount, selected, bookable, onTogg
             key={s.id}
             className={cls}
             style={{ gridRow: s.gridRow, gridColumn: `${start} / ${end + 1}`, ...rowStyle(s.gridRow) }}
-            title={`${isCouple ? 'Ghế đôi' : s.seatType === 'VIP' ? 'Ghế VIP' : 'Ghế thường'} ${s.seatLabel} · ${money(s.price)}`}
+            title={`${isCouple ? 'Ghế đôi' : s.seatType === 'VIP' ? 'Ghế VIP' : 'Ghế thường'} ${s.seatLabel} · ${STATUS_HINT[s.status] ?? money(s.price)}`}
             disabled={s.status !== 'AVAILABLE' || !bookable}
             onClick={() => onToggle(s)}
           >

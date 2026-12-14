@@ -13,9 +13,34 @@ import java.util.*;
 @RequiredArgsConstructor
 public class RedisSeatLockService implements SeatLockService {
 
-    private static final RedisScript<Long> RELEASE_IF_OWNER = new DefaultRedisScript<>(
-            "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
-            Long.class);
+    private static final RedisScript<Long> LOCK_ALL = new DefaultRedisScript<>("""
+            for i, key in ipairs(KEYS) do
+              local owner = redis.call('get', key)
+              if owner and owner ~= ARGV[1] then return i end
+            end
+            for _, key in ipairs(KEYS) do
+              redis.call('set', key, ARGV[1], 'PX', ARGV[2])
+            end
+            return 0
+            """, Long.class);
+
+    private static final RedisScript<Long> EXTEND_IF_OWNER = new DefaultRedisScript<>("""
+            for _, key in ipairs(KEYS) do
+              if redis.call('get', key) ~= ARGV[1] then return 0 end
+            end
+            for _, key in ipairs(KEYS) do
+              redis.call('pexpire', key, ARGV[2])
+            end
+            return 1
+            """, Long.class);
+
+    private static final RedisScript<Long> RELEASE_IF_OWNER = new DefaultRedisScript<>("""
+            local n = 0
+            for _, key in ipairs(KEYS) do
+              if redis.call('get', key) == ARGV[1] then n = n + redis.call('del', key) end
+            end
+            return n
+            """, Long.class);
 
     private final StringRedisTemplate redis;
 
@@ -23,23 +48,36 @@ public class RedisSeatLockService implements SeatLockService {
         return "seat-hold:" + showtimeId + ":" + seatId;
     }
 
+    private static List<String> keys(String showtimeId, Collection<String> seatIds) {
+        return seatIds.stream().map(id -> key(showtimeId, id)).toList();
+    }
+
     @Override
-    public boolean lock(String showtimeId, String seatId, String bookingId, Duration ttl) {
-        return Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(key(showtimeId, seatId), bookingId, ttl));
+    public String lockAll(String showtimeId, List<String> seatIds, String bookingId, Duration ttl) {
+        if (seatIds.isEmpty()) return null;
+        Long result = redis.execute(LOCK_ALL, keys(showtimeId, seatIds), bookingId, String.valueOf(ttl.toMillis()));
+        if (result == null) return seatIds.get(0);
+        return result == 0 ? null : seatIds.get(result.intValue() - 1);
+    }
+
+    @Override
+    public boolean extend(String showtimeId, Collection<String> seatIds, String bookingId, Duration ttl) {
+        if (seatIds.isEmpty()) return false;
+        Long result = redis.execute(EXTEND_IF_OWNER, keys(showtimeId, seatIds), bookingId, String.valueOf(ttl.toMillis()));
+        return result != null && result == 1;
     }
 
     @Override
     public void release(String showtimeId, Collection<String> seatIds, String bookingId) {
-        for (String seatId : seatIds) {
-            redis.execute(RELEASE_IF_OWNER, List.of(key(showtimeId, seatId)), bookingId);
-        }
+        if (seatIds.isEmpty()) return;
+        redis.execute(RELEASE_IF_OWNER, keys(showtimeId, seatIds), bookingId);
     }
 
     @Override
     public Map<String, String> holders(String showtimeId, Collection<String> seatIds) {
         if (seatIds.isEmpty()) return Map.of();
         List<String> ids = new ArrayList<>(seatIds);
-        List<String> values = redis.opsForValue().multiGet(ids.stream().map(id -> key(showtimeId, id)).toList());
+        List<String> values = redis.opsForValue().multiGet(keys(showtimeId, ids));
         Map<String, String> result = new HashMap<>();
         for (int i = 0; i < ids.size() && values != null; i++) {
             if (values.get(i) != null) result.put(ids.get(i), values.get(i));

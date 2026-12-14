@@ -1,6 +1,8 @@
 package com.movie.booking_service;
 
 import com.movie.booking_service.lock.SeatLockService;
+import com.movie.booking_service.messaging.BookingEvent;
+import com.movie.booking_service.messaging.BookingEventPublisher;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
@@ -24,6 +26,25 @@ public class TestConfig {
     @Primary
     public InMemorySeatLockService inMemorySeatLockService(MutableClock clock) {
         return new InMemorySeatLockService(clock);
+    }
+
+    @Bean
+    @Primary
+    public RecordingPublisher recordingPublisher() {
+        return new RecordingPublisher();
+    }
+
+    public static class RecordingPublisher extends BookingEventPublisher {
+        public final List<BookingEvent> events = Collections.synchronizedList(new ArrayList<>());
+
+        RecordingPublisher() {
+            super(null);
+        }
+
+        @Override
+        public void publish(BookingEvent event) {
+            events.add(event);
+        }
     }
 
     public static class MutableClock extends Clock {
@@ -72,6 +93,7 @@ public class TestConfig {
 
         public void clear() {
             holds.clear();
+            bypass = false;
         }
 
         private String key(String showtimeId, String seatId) {
@@ -87,12 +109,35 @@ public class TestConfig {
             return h;
         }
 
+        public volatile boolean bypass;
+
         @Override
-        public synchronized boolean lock(String showtimeId, String seatId, String bookingId, Duration ttl) {
-            String key = key(showtimeId, seatId);
-            if (live(key) != null) return false;
-            holds.put(key, new Hold(bookingId, clock.instant().plus(ttl)));
+        public synchronized String lockAll(String showtimeId, List<String> seatIds, String bookingId, Duration ttl) {
+            if (bypass) return null;
+            for (String seatId : seatIds) {
+                Hold h = live(key(showtimeId, seatId));
+                if (h != null && !h.bookingId().equals(bookingId)) return seatId;
+            }
+            for (String seatId : seatIds) {
+                holds.put(key(showtimeId, seatId), new Hold(bookingId, clock.instant().plus(ttl)));
+            }
+            return null;
+        }
+
+        @Override
+        public synchronized boolean extend(String showtimeId, Collection<String> seatIds, String bookingId, Duration ttl) {
+            for (String seatId : seatIds) {
+                Hold h = live(key(showtimeId, seatId));
+                if (h == null || !h.bookingId().equals(bookingId)) return false;
+            }
+            for (String seatId : seatIds) {
+                holds.put(key(showtimeId, seatId), new Hold(bookingId, clock.instant().plus(ttl)));
+            }
             return true;
+        }
+
+        public synchronized void drop(String showtimeId, String seatId) {
+            holds.remove(key(showtimeId, seatId));
         }
 
         @Override

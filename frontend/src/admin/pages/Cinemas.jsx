@@ -1,26 +1,81 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Building2, CalendarClock, ChartNoAxesCombined, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Building2, CalendarClock, ChartNoAxesCombined, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 import { adminApi } from '../../api/admin';
 import { errorMessage } from '../../api/client';
 import { Alert, Modal, PageHead } from '../ui';
 import { useStatsModal } from '../statsModal';
 
-function CinemaForm({ cinema, onClose, onSaved }) {
+const CLONE_DAYS = [7, 14, 30];
+
+function cloneMessage(r) {
+  const parts = [`${r.roomsCreated} phòng (${r.seatsCreated} ghế)`];
+  if (r.roomsReused) parts.push(`dùng lại ${r.roomsReused} phòng trùng tên`);
+  parts.push(`${r.showtimesCreated} suất chiếu`);
+  if (r.showtimesSkipped) parts.push(`bỏ qua ${r.showtimesSkipped} suất trùng giờ`);
+  return `Đã nhân bản: ${parts.join(', ')}`;
+}
+
+function CloneFields({ value, onChange, sources, optional }) {
+  const set = (k) => (e) => onChange({ ...value, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  return (
+    <>
+      <label className="full">Nhân bản từ rạp có sẵn{optional ? '' : ' *'}
+        <select value={value.sourceId} onChange={set('sourceId')} required={!optional}>
+          {optional && <option value="">Không nhân bản, tự tạo phòng sau</option>}
+          {!optional && <option value="" disabled>Chọn rạp mẫu</option>}
+          {sources.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.rooms} phòng</option>)}
+        </select>
+      </label>
+      {value.sourceId && (
+        <>
+          <label className="a-check full">
+            <input type="checkbox" checked={value.copyShowtimes} onChange={set('copyShowtimes')} />
+            Chép luôn lịch suất chiếu sắp tới (cùng phim, giờ, giá, định dạng)
+          </label>
+          {value.copyShowtimes && (
+            <label>Số ngày tới
+              <select value={value.days} onChange={set('days')}>
+                {CLONE_DAYS.map((d) => <option key={d} value={d}>{d} ngày</option>)}
+              </select>
+            </label>
+          )}
+          <p className="a-sub full">Phòng và sơ đồ ghế được chép y hệt rạp mẫu. Không tạo đơn hay doanh thu giả, số liệu chỉ lên khi khách đặt vé thật và được cộng chung vào thống kê toàn hệ thống.</p>
+        </>
+      )}
+    </>
+  );
+}
+
+function CinemaForm({ cinema, sources, onClose, onSaved }) {
   const [form, setForm] = useState({
     name: cinema?.name || '', address: cinema?.address || '', city: cinema?.city || '', hotline: cinema?.hotline || '',
   });
+  const [clone, setClone] = useState({ sourceId: '', copyShowtimes: true, days: 7 });
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const submit = async (e) => {
     e.preventDefault();
+    setSaving(true);
     try {
-      if (cinema) await adminApi.updateCinema(cinema.id, form);
-      else await adminApi.createCinema(form);
-      onSaved(cinema ? 'Đã cập nhật rạp' : 'Đã thêm rạp mới');
+      if (cinema) {
+        await adminApi.updateCinema(cinema.id, form);
+        onSaved('Đã cập nhật rạp');
+        return;
+      }
+      const created = await adminApi.createCinema(form);
+      if (!clone.sourceId) {
+        onSaved('Đã thêm rạp mới', created.id);
+        return;
+      }
+      const result = await adminApi.cloneCinema(created.id, { sourceCinemaId: clone.sourceId, copyShowtimes: clone.copyShowtimes, days: Number(clone.days) });
+      onSaved(`Đã thêm rạp mới. ${cloneMessage(result)}`, created.id);
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -29,7 +84,7 @@ function CinemaForm({ cinema, onClose, onSaved }) {
       footer={(
         <>
           <button type="button" className="a-btn outline" onClick={onClose}>Hủy</button>
-          <button type="submit" form="cinema-form" className="a-btn">Lưu</button>
+          <button type="submit" form="cinema-form" className="a-btn" disabled={saving}>{saving ? 'Đang lưu...' : 'Lưu'}</button>
         </>
       )}
     >
@@ -39,6 +94,43 @@ function CinemaForm({ cinema, onClose, onSaved }) {
         <label className="full">Địa chỉ *<input required value={form.address} onChange={set('address')} /></label>
         <label>Thành phố *<input required value={form.city} onChange={set('city')} /></label>
         <label>Hotline<input value={form.hotline} onChange={set('hotline')} /></label>
+        {!cinema && sources.length > 0 && <CloneFields value={clone} onChange={setClone} sources={sources} optional />}
+      </form>
+    </Modal>
+  );
+}
+
+function CloneForm({ cinema, sources, onClose, onSaved }) {
+  const [clone, setClone] = useState({ sourceId: '', copyShowtimes: true, days: 7 });
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const result = await adminApi.cloneCinema(cinema.id, { sourceCinemaId: clone.sourceId, copyShowtimes: clone.copyShowtimes, days: Number(clone.days) });
+      onSaved(cloneMessage(result));
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal size="sm" title={`Nhân bản vào ${cinema.name}`} onClose={onClose}
+      footer={(
+        <>
+          <button type="button" className="a-btn outline" onClick={onClose}>Hủy</button>
+          <button type="submit" form="clone-form" className="a-btn" disabled={saving}>{saving ? 'Đang nhân bản...' : 'Nhân bản'}</button>
+        </>
+      )}
+    >
+      <Alert error={error} />
+      <p className="a-sub" style={{ marginBottom: 12 }}>Phòng trùng tên với phòng đã có sẽ được dùng lại, không tạo thêm. Suất trùng giờ trong cùng phòng sẽ bỏ qua.</p>
+      <form id="clone-form" className="a-form-grid" onSubmit={submit}>
+        <CloneFields value={clone} onChange={setClone} sources={sources} />
       </form>
     </Modal>
   );
@@ -119,6 +211,7 @@ export default function Cinemas() {
   const { openCinema, modal } = useStatsModal();
   const [cinemaForm, setCinemaForm] = useState(null);
   const [roomForm, setRoomForm] = useState(null);
+  const [cloning, setCloning] = useState(false);
   const [removing, setRemoving] = useState(null);
   const [msg, setMsg] = useState({});
 
@@ -139,7 +232,18 @@ export default function Cinemas() {
     if (roomFocus && rooms.length) document.getElementById(`room-${roomFocus}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [roomFocus, rooms.length]);
   const cinemaRooms = rooms.filter((r) => r.cinemaId === selected);
-  const done = (text) => { setCinemaForm(null); setRoomForm(null); setMsg({ success: text }); load(); };
+  const done = (text, id) => {
+    setCinemaForm(null);
+    setRoomForm(null);
+    setCloning(false);
+    setMsg({ success: text });
+    if (id) setSelected(id);
+    load();
+  };
+  const sourcesFor = (targetId) => cinemas
+    .filter((c) => c.active && c.id !== targetId)
+    .map((c) => ({ id: c.id, name: c.name, rooms: rooms.filter((r) => r.cinemaId === c.id && r.active).length }))
+    .filter((c) => c.rooms > 0);
 
   const confirmRemove = async () => {
     try {
@@ -187,6 +291,12 @@ export default function Cinemas() {
                 <div className="a-toolbar">
                   <button className="a-btn outline sm" onClick={() => openCinema(cinema.name)}><ChartNoAxesCombined size={15} /> Thống kê rạp</button>
                   <Link className="a-btn outline sm" to={`/admin/showtimes?cinemaId=${cinema.id}`}><CalendarClock size={15} /> Suất chiếu</Link>
+                  {cinema.active && cinemaRooms.some((r) => r.active) && (
+                    <Link className="a-btn outline sm" to={`/admin/showtimes?cinemaId=${cinema.id}&new=1`}><Plus size={15} /> Tạo suất chiếu</Link>
+                  )}
+                  {cinema.active && sourcesFor(cinema.id).length > 0 && (
+                    <button className="a-btn outline sm" onClick={() => setCloning(true)}><Copy size={15} /> Nhân bản từ rạp khác</button>
+                  )}
                   <button className="a-btn outline sm" onClick={() => setCinemaForm(cinema)}><Pencil size={15} /> Sửa rạp</button>
                   {cinema.active && (
                     <button className="a-btn outline sm" onClick={() => setRemoving({ kind: 'cinema', item: cinema })}><Trash2 size={15} /> Ngừng hoạt động</button>
@@ -226,7 +336,8 @@ export default function Cinemas() {
         </div>
       </div>
 
-      {cinemaForm && <CinemaForm cinema={cinemaForm.id ? cinemaForm : null} onClose={() => setCinemaForm(null)} onSaved={done} />}
+      {cinemaForm && <CinemaForm cinema={cinemaForm.id ? cinemaForm : null} sources={sourcesFor(null)} onClose={() => setCinemaForm(null)} onSaved={done} />}
+      {cloning && cinema && <CloneForm cinema={cinema} sources={sourcesFor(cinema.id)} onClose={() => setCloning(false)} onSaved={done} />}
       {roomForm && cinema && <RoomForm cinema={cinema} room={roomForm.id ? roomForm : null} onClose={() => setRoomForm(null)} onSaved={done} />}
       {removing && (
         <Modal size="sm" title={removing.kind === 'cinema' ? 'Ngừng hoạt động rạp?' : 'Xóa phòng chiếu?'} onClose={() => setRemoving(null)}

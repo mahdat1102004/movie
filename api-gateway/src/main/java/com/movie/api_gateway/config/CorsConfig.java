@@ -29,7 +29,7 @@ public class CorsConfig {
         ));
 
         config.setExposedHeaders(List.of(
-                "Authorization"
+                "Authorization", "Retry-After"
         ));
 
         config.setAllowCredentials(true);

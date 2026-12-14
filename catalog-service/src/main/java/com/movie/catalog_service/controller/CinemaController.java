@@ -1,6 +1,9 @@
 package com.movie.catalog_service.controller;
 
 import com.movie.catalog_service.dto.request.CinemaRequest;
+import com.movie.catalog_service.dto.request.CloneCinemaRequest;
+import com.movie.catalog_service.dto.response.CloneCinemaResponse;
+import com.movie.catalog_service.service.CinemaCloneService;
 import com.movie.catalog_service.dto.response.CinemaResponse;
 import com.movie.catalog_service.service.CinemaService;
 import jakarta.validation.Valid;
@@ -17,6 +20,7 @@ import java.util.List;
 public class CinemaController {
 
     private final CinemaService cinemaService;
+    private final CinemaCloneService cinemaCloneService;
 
     @GetMapping
     public List<CinemaResponse> list(@RequestParam(required = false) String city) {
@@ -31,6 +35,11 @@ public class CinemaController {
     @PostMapping
     public ResponseEntity<CinemaResponse> create(@Valid @RequestBody CinemaRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(cinemaService.create(request));
+    }
+
+    @PostMapping("/{id}/clone")
+    public CloneCinemaResponse cloneFrom(@PathVariable String id, @Valid @RequestBody CloneCinemaRequest request) {
+        return cinemaCloneService.cloneInto(id, request);
     }
 
     @PutMapping("/{id}")

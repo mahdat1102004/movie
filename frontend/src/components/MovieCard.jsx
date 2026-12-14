@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom';
 import Poster from './Poster';
+import TrailerButton from './TrailerButton';
 import { duration, fullDate } from '../utils/format';
-import { CalendarDays, CirclePlay, Clock, Globe, Info, Tag, Ticket } from 'lucide-react';
+import { CalendarDays, Clock, Globe, Info, Tag, Ticket } from 'lucide-react';
 
 export default function MovieCard({ movie }) {
   const comingSoon = movie.status === 'COMING_SOON';
@@ -21,7 +22,7 @@ export default function MovieCard({ movie }) {
       <Link to={detail} className="movie-card-title">{movie.title}</Link>
       <div className="movie-card-actions">
         {movie.trailerUrl ? (
-          <a href={movie.trailerUrl} target="_blank" rel="noreferrer" className="trailer-link"><CirclePlay size={16} /> Xem trailer</a>
+          <TrailerButton url={movie.trailerUrl} title={movie.title} className="trailer-link" iconSize={16} />
         ) : (
           <Link to={detail} className="trailer-link"><Info size={16} /> Chi tiết</Link>
         )}

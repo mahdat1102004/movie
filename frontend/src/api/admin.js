@@ -2,7 +2,7 @@ import api from './client';
 import { cached } from './cache';
 
 const data = (r) => r.data;
-const STATS_TTL = 5 * 60 * 1000;
+const STATS_TTL = 30 * 1000;
 const keep = (key, load) => cached(`admin:${key}`, STATS_TTL, load);
 
 export const adminApi = {
@@ -28,6 +28,7 @@ export const adminApi = {
   cinemas: () => api.get('/catalog/admin/cinemas').then(data),
   createCinema: (body) => api.post('/catalog/cinemas', body).then(data),
   updateCinema: (id, body) => api.put(`/catalog/cinemas/${id}`, body).then(data),
+  cloneCinema: (id, body) => api.post(`/catalog/cinemas/${id}/clone`, body).then(data),
   deactivateCinema: (id) => api.delete(`/catalog/cinemas/${id}`).then(data),
 
   rooms: () => api.get('/catalog/admin/rooms').then(data),
@@ -35,6 +36,15 @@ export const adminApi = {
   createRoom: (body) => api.post('/catalog/rooms', body).then(data),
   renameRoom: (id, name) => api.patch(`/catalog/rooms/${id}`, { name }).then(data),
   deleteRoom: (id) => api.delete(`/catalog/rooms/${id}`).then(data),
+
+  incidents: (params) => api.get('/payments/admin/incidents', { params }).then(data),
+  incidentOpenCount: () => api.get('/payments/admin/incidents/open-count').then(data),
+  incident: (id) => api.get(`/payments/admin/incidents/${id}`).then(data),
+  incidentAction: (id, action, note) => api.post(`/payments/admin/incidents/${id}/actions`, { action, note }).then(data),
+  reconcileRuns: (params) => api.get('/payments/admin/reconcile-runs', { params }).then(data),
+  reconcileRun: (id) => api.get(`/payments/admin/reconcile-runs/${id}`).then(data),
+  runReconcile: () => api.post('/payments/admin/reconcile-runs').then(data),
+  payments: (params) => api.get('/payments/admin/payments', { params }).then(data),
 
   showtimes: (params) => api.get('/catalog/admin/showtimes', { params }).then(data),
   createShowtime: (body) => api.post('/catalog/showtimes', body).then(data),

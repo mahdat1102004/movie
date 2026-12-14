@@ -5,6 +5,12 @@ export function toIsoDate(d) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+export function addDays(iso, n) {
+  const d = new Date(`${iso}T00:00:00`);
+  d.setDate(d.getDate() + n);
+  return toIsoDate(d);
+}
+
 export function parseIsoDate(s) {
   const [y, m, d] = s.split('-').map(Number);
   return new Date(y, m - 1, d);
@@ -60,4 +66,17 @@ export const SEAT_TYPE_LABEL = {
   NORMAL: 'Thường',
   VIP: 'VIP',
   COUPLE: 'Ghế đôi',
+};
+
+export const BOOKING_STATUS_TEXT = {
+  PENDING: 'Đang giữ ghế',
+  PAYING: 'Đang thanh toán',
+  PAID: 'Đã thanh toán',
+  CANCELLED: 'Đã hủy',
+  EXPIRED: 'Hết thời gian giữ ghế',
+};
+
+export const REFUND_TEXT = {
+  PENDING: 'Đang hoàn tiền',
+  DONE: 'Đã hoàn tiền',
 };

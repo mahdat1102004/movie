@@ -7,6 +7,7 @@ export const MOVIE_STATUS = {
 export const BOOKING_STATUS = {
   PAID: ['success', 'Đã thanh toán'],
   PENDING: ['warning', 'Đang giữ ghế'],
+  PAYING: ['brand', 'Đang thanh toán'],
   CANCELLED: ['error', 'Đã hủy'],
   EXPIRED: ['', 'Hết hạn'],
 };
@@ -21,10 +22,10 @@ export const MOVIE_STATUS_LABEL = Object.fromEntries(Object.entries(MOVIE_STATUS
 
 export function compactMoney(vnd) {
   const n = Number(vnd || 0);
-  if (n >= 1e9) return `${(n / 1e9).toFixed(n >= 1e10 ? 0 : 1).replace('.', ',')} tỷ`;
+  if (n >= 1e9) return `${(n / 1e9).toFixed(n >= 1e11 ? 0 : n >= 1e10 ? 1 : 2).replace(".", ",")} tỷ`;
   if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', ',')} tr`;
   if (n >= 1e3) return `${Math.round(n / 1e3)}k`;
-  return String(n);
+  return `${n}đ`;
 }
 
 export function dateTime(value) {

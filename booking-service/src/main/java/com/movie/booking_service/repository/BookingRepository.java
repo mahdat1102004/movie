@@ -1,6 +1,7 @@
 package com.movie.booking_service.repository;
 
 import com.movie.booking_service.entity.Booking;
+import com.movie.booking_service.entity.BookingSeat;
 import com.movie.booking_service.entity.BookingStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,7 +19,14 @@ public interface BookingRepository extends JpaRepository<Booking, String> {
 
     List<Booking> findByUserIdAndShowtimeIdAndStatus(String userId, String showtimeId, BookingStatus status);
 
-    List<Booking> findByStatusAndExpiresAtBefore(BookingStatus status, LocalDateTime time);
+    List<Booking> findByStatusInAndExpiresAtBefore(Collection<BookingStatus> statuses, LocalDateTime time);
+
+    @Query("select b.id from Booking b where b.showtimeId = :showtimeId and b.status = :status")
+    List<String> findIdsByShowtimeAndStatus(@Param("showtimeId") String showtimeId,
+                                            @Param("status") BookingStatus status);
+
+    @Query("select s from BookingSeat s join fetch s.booking where s.activeKey in :keys")
+    List<BookingSeat> findActiveSeats(@Param("keys") Collection<String> keys);
 
     @Query("""
             select s.seatId from BookingSeat s
@@ -28,22 +36,59 @@ public interface BookingRepository extends JpaRepository<Booking, String> {
                                                 @Param("status") BookingStatus status);
 
     @Query("""
-            select count(s) > 0 from BookingSeat s
-            where s.booking.showtimeId = :showtimeId and s.booking.status = :status and s.seatId in :seatIds
+            select b.showtimeId, b.movieId, b.movieTitle, b.cinemaName, b.startTime,
+                   count(distinct b.id), count(s.id), coalesce(sum(s.price), 0)
+            from Booking b join b.seats s
+            where b.status = :status and b.startTime >= :from and b.startTime < :to
+            group by b.showtimeId, b.movieId, b.movieTitle, b.cinemaName, b.startTime
             """)
-    boolean anySeatInStatus(@Param("showtimeId") String showtimeId,
-                            @Param("seatIds") Collection<String> seatIds,
-                            @Param("status") BookingStatus status);
+    List<Object[]> sumByShowtime(@Param("status") BookingStatus status,
+                                 @Param("from") LocalDateTime from,
+                                 @Param("to") LocalDateTime to);
 
-    List<Booking> findByCreatedAtGreaterThanEqualAndCreatedAtLessThan(LocalDateTime from, LocalDateTime to);
+    @Query("""
+            select s.ticketType, s.seatType, count(s.id), coalesce(sum(s.price), 0)
+            from BookingSeat s join s.booking b
+            where b.status = :status and b.startTime >= :from and b.startTime < :to
+            group by s.ticketType, s.seatType
+            """)
+    List<Object[]> sumByTicketType(@Param("status") BookingStatus status,
+                                   @Param("from") LocalDateTime from,
+                                   @Param("to") LocalDateTime to);
+
+    @Query("""
+            select count(b.id) from Booking b
+            where b.status = :status and b.startTime >= :from and b.startTime < :to
+            group by b.userId
+            """)
+    List<Long> countPerUser(@Param("status") BookingStatus status,
+                            @Param("from") LocalDateTime from,
+                            @Param("to") LocalDateTime to);
+
+    @Query("""
+            select year(b.startTime), month(b.startTime), b.movieId, b.movieTitle, b.cinemaName,
+                   count(distinct b.id), count(s.id), coalesce(sum(s.price), 0)
+            from Booking b join b.seats s
+            where b.status = :status and b.startTime >= :from and b.startTime < :to
+            group by year(b.startTime), month(b.startTime), b.movieId, b.movieTitle, b.cinemaName
+            """)
+    List<Object[]> sumByMonthMovieCinema(@Param("status") BookingStatus status,
+                                         @Param("from") LocalDateTime from,
+                                         @Param("to") LocalDateTime to);
 
     @Query("""
             select distinct b from Booking b left join fetch b.seats
-            where b.status = :status and b.startTime >= :from and b.startTime < :to
+            where b.createdAt >= :from and b.createdAt < :to
             """)
-    List<Booking> findWithSeatsByStatusAndStartTimeBetween(@Param("status") BookingStatus status,
-                                                          @Param("from") LocalDateTime from,
-                                                          @Param("to") LocalDateTime to);
+    List<Booking> findWithSeatsByCreatedAtBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    @Query("""
+            select coalesce(sum(b.totalPrice), 0) from Booking b
+            where b.status = :status and b.createdAt >= :from and b.createdAt < :to
+            """)
+    long sumTotalPriceByStatusAndCreatedAtBetween(@Param("status") BookingStatus status,
+                                                  @Param("from") LocalDateTime from,
+                                                  @Param("to") LocalDateTime to);
 
     @Query(value = """
             select b from Booking b
