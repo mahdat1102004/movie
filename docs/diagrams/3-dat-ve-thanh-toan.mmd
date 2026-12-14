@@ -1,0 +1,40 @@
+sequenceDiagram
+    autonumber
+    actor K as Khách
+    participant FE as Frontend
+    participant GW as api-gateway
+    participant BK as booking-service
+    participant CT as catalog-service
+    participant R as Redis
+    participant PY as payment-service
+    participant SP as SePay
+    participant MQ as RabbitMQ
+    participant NT as notification-service
+    participant AU as auth-service
+
+    K->>FE: chọn suất, ghế, loại vé
+    FE->>GW: POST /booking/hold (JWT)
+    GW->>BK: chuyển tiếp + X-User-Id
+    BK->>CT: lấy suất chiếu, ghế, giá
+    BK->>R: giữ tất cả ghế trong một lệnh (TTL)
+    BK-->>FE: đơn PENDING, giữ 10 phút
+    FE->>GW: POST /booking/{id}/payment/start
+    GW->>BK: đơn chuyển PAYING (15 phút)
+    FE->>GW: POST /payments/checkout
+    GW->>PY: tạo giao dịch
+    PY->>BK: GET /internal/bookings/{id} (số tiền)
+    PY-->>FE: mã CTxxxxxxxx + ảnh QR chuyển khoản
+    K->>SP: quét QR, chuyển khoản
+    SP->>GW: webhook giao dịch
+    GW->>PY: /payments/sepay/webhook
+    PY->>SP: kiểm chữ ký hoặc tra lại giao dịch
+    PY->>MQ: payment.succeeded
+    MQ->>BK: booking.payment-result
+    BK->>BK: đơn PAID, ghi ghế đã bán
+    BK->>R: xóa khóa giữ ghế
+    BK->>MQ: booking.confirmed
+    MQ->>PY: ghi nhận đơn đã chốt
+    MQ->>NT: notification.ticket-email
+    NT->>AU: GET /internal/users/{id}
+    NT->>NT: tạo QR, gửi email vé (Mailpit)
+    Note over PY,SP: Không có webhook: job đối soát 5 phút tra lại giao dịch treo.<br/>Tiền về khi ghế đã nhả: nhận lại ghế nếu còn, không thì tạo sự cố hoàn tiền.

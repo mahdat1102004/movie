@@ -1,0 +1,43 @@
+---
+config:
+  layout: dagre
+  flowchart:
+    curve: basis
+---
+flowchart LR
+    Client([Trình duyệt · React + Vite :5173<br/>web khách và trang quản trị])
+    SEPAY{{SePay<br/>chuyển khoản QR}}
+
+    GW[api-gateway :8080<br/>JWT · phân quyền · CORS · giới hạn truy cập · chặn /internal]
+
+      AUTH[auth-service<br/>:8083]
+      CAT[catalog-service<br/>:8081]
+      BOOK[booking-service<br/>:8082]
+      PAY[payment-service<br/>:8084]
+      NOTIF[notification-service<br/>:8085]
+
+      MYSQL[(MySQL 8<br/>mỗi service một database)]
+      REDIS[(Redis<br/>giữ ghế · giới hạn truy cập)]
+      MQ[(RabbitMQ<br/>sự kiện · hàng đợi lỗi)]
+      MAIL[(Mailpit<br/>hộp thư thử)]
+
+    Client -->|HTTP /api/v1/**| GW
+    SEPAY -->|webhook| GW
+    GW --> AUTH & CAT & BOOK & PAY
+
+    BOOK -->|REST| CAT
+    PAY -->|REST nội bộ| BOOK
+    NOTIF -->|REST nội bộ| AUTH
+    PAY -.->|tra giao dịch| SEPAY
+
+    BOOK & PAY & NOTIF <-.->|sự kiện| MQ
+    GW & BOOK & NOTIF --> REDIS
+    AUTH & CAT & BOOK & PAY --> MYSQL
+    AUTH & NOTIF --> MAIL
+
+    classDef svc fill:#e8f1ff,stroke:#3b6fd8,color:#111
+    classDef infra fill:#fff6e0,stroke:#c98a00,color:#111
+    classDef ext fill:#eafbea,stroke:#2e9b4a,color:#111
+    class AUTH,CAT,BOOK,PAY,NOTIF svc
+    class MYSQL,REDIS,MQ,MAIL infra
+    class SEPAY,Client ext

@@ -1,0 +1,35 @@
+flowchart LR
+    subgraph A[auth_db · auth-service]
+      a1[users]
+      a2[refresh_tokens]
+      a3[password_reset_tokens]
+      a4[email_verification_tokens]
+    end
+    subgraph C[catalog_db · catalog-service]
+      c1[movies]
+      c2[cinemas]
+      c3[rooms]
+      c4[seats]
+      c5[showtimes]
+    end
+    subgraph B[booking_db · booking-service]
+      b1[bookings]
+      b2[booking_seats]
+    end
+    subgraph P[payment_db · payment-service]
+      p1[payments]
+      p2[reconcile_runs]
+      p3[reconcile_items]
+      p4[incidents]
+      p5[incident_actions]
+    end
+    a1 -. userId .-> b1
+    c5 -. showtimeId .-> b1
+    c4 -. seatId .-> b2
+    b1 -. bookingId .-> p1
+    b1 --- b2
+    c2 --- c3 --- c4
+    c1 --- c5
+    c3 --- c5
+    p2 --- p3
+    p4 --- p5

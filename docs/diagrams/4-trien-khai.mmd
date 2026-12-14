@@ -1,0 +1,31 @@
+flowchart TB
+    subgraph May[Máy chạy Docker Desktop]
+      FE[frontend Vite<br/>localhost:5173]
+      subgraph Net[Docker Compose network]
+        GW[api-gateway<br/>8080]
+        AUTH[auth-service 8083]
+        CAT[catalog-service 8081<br/>volume ảnh poster]
+        BOOK[booking-service 8082]
+        PAY[payment-service 8084]
+        NOTIF[notification-service 8085]
+        DB[(mysql-db<br/>3306 → máy 3307)]
+        RD[(redis<br/>6379 → máy 6381)]
+        MQ[(rabbitmq<br/>5672 → 5673<br/>UI 15673)]
+        MP[(mailpit<br/>SMTP 1025 · UI 8025)]
+        LK[loki 3100<br/>chỉ trong mạng]
+        AL[alloy]
+        GF[grafana 3001]
+      end
+    end
+    CLI[sepay CLI<br/>chuyển tiếp webhook]
+    SEPAY{{SePay sandbox}}
+
+    FE --> GW
+    GW --> AUTH & CAT & BOOK & PAY
+    SEPAY --> CLI --> GW
+    PAY --> SEPAY
+    AUTH & CAT & BOOK & PAY --> DB
+    GW & BOOK & NOTIF --> RD
+    BOOK & PAY & NOTIF --> MQ
+    AUTH & NOTIF & GF --> MP
+    AL -->|đọc log container| LK --> GF
